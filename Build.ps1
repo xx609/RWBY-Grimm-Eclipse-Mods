@@ -1,4 +1,4 @@
-#requires -Version 7.0
+#requires -Version 7.2
 using namespace System.Reflection.Metadata
 using namespace System.Reflection.Metadata.Ecma335
 using namespace System.Reflection.PortableExecutable
@@ -11,17 +11,17 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$managed = Join-Path $GamePath 'rwby-ge_Data\Managed'
-$plugins = Join-Path $GamePath 'rwby-ge_Data\Plugins'
+$data = Join-Path $GamePath 'rwby-ge_Data'
+$managed = Join-Path $data 'Managed'
+$plugins = Join-Path $data 'Plugins'
 $dist = Join-Path $PSScriptRoot 'dist'
 $build = Join-Path $PSScriptRoot 'build'
 $dll = Join-Path $dist 'BetterControllerPlugin.dll'
 
 # GVK 1.9.0c has out-of-range parameter names, which Roslyn rejects (CS0570).
-# Omit only invalid names in a compiler reference. The game and test runtime
-# always load the original DLL. Never put the reference in the plugin folder.
-function New-CompilerReference([string]$SourceFile) {
-    $bytes = [IO.File]::ReadAllBytes($SourceFile)
+# Omit only invalid names for the compiler and the reflection-based loader
+# probe. Never apply this to a file that will be packaged or installed.
+function Clear-InvalidParameterNames([byte[]]$Bytes) {
     $reader = [PEReader]::new([IO.MemoryStream]::new($bytes))
     try {
         $metadata = [PEReaderExtensions]::GetMetadataReader($reader)
@@ -38,6 +38,11 @@ function New-CompilerReference([string]$SourceFile) {
             }
         }
     } finally { $reader.Dispose() }
+}
+
+function New-CompilerReference([string]$SourceFile) {
+    $bytes = [IO.File]::ReadAllBytes($SourceFile)
+    Clear-InvalidParameterNames $bytes
     $folder = New-Item -ItemType Directory -Force -Path (Join-Path $build 'refs')
     $reference = Join-Path $folder.FullName 'Assembly-CSharp.dll'
     [IO.File]::WriteAllBytes($reference, $bytes)
@@ -63,17 +68,58 @@ $description = 'BetterControllerPlugin_description.txt'
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot $description) -Destination $dist -Force
 Write-Host "Built $dll"
 
+# Build a personal, ready-to-merge folder. Only include explicitly listed files.
+# In particular, the compiler reference in build\refs must never ship.
+$repair = Join-Path $PSScriptRoot 'Repair-GvkStartup.ps1'
+$patched = & $repair -GamePath $GamePath
+$startup = Join-Path $data 'StartUpCommands.txt'
+$commands = Join-Path $build 'gvk-startup\StartUpCommands.txt'
+$existing = if (Test-Path -LiteralPath $startup) { [IO.File]::ReadAllLines($startup) }
+# GVK looks for a command within the first six characters of the file.
+$lines = @('/loadPlugin BetterControllerPlugin.dll') + @(
+    $existing | Where-Object { $null -ne $_ -and $_ -notmatch '^\s*/?loadPlugin\s+BetterControllerPlugin(\.dll)?\s*$' }
+)
+[IO.File]::WriteAllLines($commands, [string[]]$lines)
+$files = [ordered]@{
+    'Managed/Assembly-CSharp.dll.before-better-controller' = "$patched.before-better-controller"
+    'Managed/Assembly-CSharp.dll' = $patched
+    'Plugins/BetterControllerPlugin.dll' = $dll
+    "Plugins/$description" = Join-Path $dist $description
+    'StartUpCommands.txt' = $commands
+}
+$version = [Reflection.AssemblyName]::GetAssemblyName($dll).Version.ToString(3)
+$folder = Join-Path $dist "BetterController-$version-GVK-1.9.0c-local"
+$zip = "$folder.zip"
+$archive = [IO.Compression.ZipArchive]::new([IO.File]::Create($zip), 'Create')
+try {
+    foreach ($item in $files.GetEnumerator()) {
+        [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, $item.Value, "rwby-ge_Data/$($item.Key)") | Out-Null
+    }
+} finally { $archive.Dispose() }
+[IO.Compression.ZipFile]::ExtractToDirectory($zip, $folder, $true)
+$package = Join-Path $folder 'rwby-ge_Data'
+function Test-PackageFiles([string]$Directory) {
+    foreach ($item in $files.GetEnumerator()) {
+        $path = Join-Path $Directory $item.Key
+        if ((Get-FileHash -LiteralPath $item.Value).Hash -ne (Get-FileHash -LiteralPath $path).Hash) {
+            throw "Copy verification failed for $path."
+        }
+    }
+}
+Test-PackageFiles $package
+Write-Host "Local package for this GVK installation only: $zip"
+
 if ($Test) {
-    New-Item -ItemType Directory -Force -Path $build | Out-Null
-    & (Join-Path $PSScriptRoot 'tests\Run.ps1') -Managed $managed -Build $build -Compiler $csc -Plugin $dll -References $references
+    & (Join-Path $PSScriptRoot 'tests\Run.ps1') -Managed $managed -Build $build -Compiler $csc -Package $package -References $references
 }
 if ($Install) {
     if (Get-Process -Name 'rwby-ge' -ErrorAction SilentlyContinue) { throw 'Close RWBY before installing.' }
     if (!(Test-Path -LiteralPath $plugins -PathType Container)) { throw "Missing $plugins" }
-    $target = Join-Path $plugins 'BetterControllerPlugin.dll'
-    Copy-Item -LiteralPath $dll -Destination $target -Force
-    Copy-Item -LiteralPath (Join-Path $dist $description) -Destination $plugins -Force
-    if ((Get-FileHash -LiteralPath $dll).Hash -ne (Get-FileHash -LiteralPath $target).Hash) { throw 'Copy verification failed.' }
-    Write-Host "Installed $target"
-    Write-Host 'Enable BetterController in Mods > More... > Plugins each time you launch the game.'
+    foreach ($file in 'BetterControllerPlugin.dll', $description) {
+        Copy-Item -LiteralPath (Join-Path $package "Plugins\$file") -Destination $plugins -Force
+    }
+    & $repair -GamePath $GamePath -Install
+    Copy-Item -LiteralPath (Join-Path $package 'StartUpCommands.txt') -Destination $startup -Force
+    Test-PackageFiles $data
+    Write-Host 'Better Controller installed. Launch RWBY normally and press F7 in the main menu.'
 }

@@ -1,4 +1,13 @@
-#requires -Version 7.0
+#requires -Version 7.2
+<#
+.SYNOPSIS
+Repairs startup command arguments in the tested Windows build of GVK 1.9.0c.
+.DESCRIPTION
+By default the script stages the fixed DLL and a backup in build\gvk-startup.
+With RWBY closed, -Install replaces the installed assembly and backs it up.
+Build.ps1 handles the plugin and startup command for a complete installation.
+-Restore returns the original assembly. Remove the startup line when restoring.
+#>
 [CmdletBinding(SupportsShouldProcess, DefaultParameterSetName = 'Stage')]
 param(
     [string]$GamePath = (Join-Path ${env:ProgramFiles(x86)} 'Steam\steamapps\common\RWBY_GE'),
@@ -30,7 +39,7 @@ if ($Restore) {
     if ($hash -eq $originalHash) { Write-Host 'GVK already has its original assembly.'; return }
     if (!(Test-Path -LiteralPath $backup)) { throw "Missing original assembly backup at $backup." }
     if ($PSCmdlet.ShouldProcess($assembly, 'Restore the original GVK assembly')) {
-        [IO.File]::Replace($backup, $assembly, $null)
+        [IO.File]::Replace($backup, $assembly, [NullString]::Value)
         Write-Host 'Original GVK restored. Remove the BetterController loadPlugin line from StartUpCommands.txt if present.'
     }
     return
@@ -54,6 +63,13 @@ if (!$Install) {
     if ($PSCmdlet.ShouldProcess($stage, 'Stage the startup repair')) {
         New-Item -ItemType Directory -Force -Path $stage | Out-Null
         $output = Join-Path $stage 'Assembly-CSharp.dll'
+        # A drag-and-drop install cannot create a backup at extraction time.
+        # Include the exact original even when rebuilding from an installed mod.
+        $original = if ($hash -eq $originalHash) { $assembly } else { $backup }
+        if (!(Test-Path -LiteralPath $original) -or (Get-FileHash -LiteralPath $original).Hash -ne $originalHash) {
+            throw "Cannot package without the original GVK assembly at $original."
+        }
+        Copy-Item -LiteralPath $original -Destination "$output.before-better-controller" -Force
         [IO.File]::WriteAllBytes($output, $bytes)
         Write-Output $output
     }
@@ -69,10 +85,8 @@ if ($hash -eq $originalHash -and $PSCmdlet.ShouldProcess($assembly, 'Apply the s
         [IO.File]::WriteAllBytes($temp, $bytes)
         # File.Replace saves the previous assembly as part of the replacement.
         [IO.File]::Replace($temp, $assembly, $backup)
+        Write-Host "Saved the original GVK assembly at $backup"
     } finally {
         if (Test-Path -LiteralPath $temp) { Remove-Item -LiteralPath $temp }
     }
-}
-if (!$WhatIfPreference) {
-    Write-Host 'Add /loadPlugin BetterControllerPlugin.dll on its own line in rwby-ge_Data\StartUpCommands.txt.'
 }

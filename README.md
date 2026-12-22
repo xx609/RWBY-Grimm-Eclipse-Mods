@@ -2,9 +2,17 @@
 
 An in-game gamepad editor for **RWBY: Grimm Eclipse** on Windows. Built for the Steam game version 1.10.0r with [GVK's mod loader](https://steamcommunity.com/sharedfiles/filedetails/?id=954097543) 1.9.0c.
 
-## Enable the plugin
+## Install once
 
-**Each time you launch the game**, open **Mods → More... → Plugins** and click **BetterController** if it shows **False**. Choose **Back** to return to the main menu. The editor reloads your saved layout. GVK 1.9.0c lost the filename when loading this plugin through its startup command, so use the Plugins menu.
+1. Close the game. In Steam, right-click **RWBY: Grimm Eclipse** and select **Manage → Browse local files**.
+2. Open `BetterController-1.1.0-GVK-1.9.0c-local.zip`. Drag its **rwby-ge_Data** folder into **RWBY_GE**, beside `rwby-ge.exe`. Merge the folders and replace the matching files.
+3. Launch normally. Click **Controller bindings** in the top right or press **F7**. GVK briefly shows the startup command. It disappears on its own.
+
+The mod loads on every launch. No installer, script or trip to the Plugins menu is needed.
+
+**Use this local ZIP only with the GVK 1.9.0c installation it was built from.** It replaces `Managed\Assembly-CSharp.dll` to fix GVK losing the plugin filename at startup. It also includes the original as `Assembly-CSharp.dll.before-better-controller`. Keep the ZIP private because it contains game files and a snapshot of your startup commands.
+
+If you added commands to `rwby-ge_Data\StartUpCommands.txt` after the ZIP was made, keep your newer file when copying. Put `/loadPlugin BetterControllerPlugin.dll` on the first line once.
 
 ## Edit a layout
 
@@ -23,23 +31,25 @@ Use the D-pad, left stick or arrow keys to move. From the first action, press up
 - The layout is shared by the primary player's controllers on this Windows account. Unity stores it under the PlayerPrefs key `BetterController.v1`. Keyboard and mouse bindings, stick movement, camera axes, menu navigation, pause and scoreboard controls stay unchanged.
 - The game's built-in tutorial icons can still show the original buttons. Other mods' shortcuts and additional split-screen players are outside the editor. A pad presented by Steam Input as an Xbox controller will use Xbox labels.
 
-## Install or update
+## Uninstall
 
-With the game closed and GVK already installed, copy `BetterControllerPlugin.dll` and `BetterControllerPlugin_description.txt` from the release ZIP or your build's `dist` folder into `RWBY_GE\rwby-ge_Data\Plugins`.
+To clear your saved layout first, select **Defaults** and **Apply & close**. Close the game and open `rwby-ge_Data`.
 
-To uninstall, close the game and delete those two plugin files. To clear the custom layout first, choose **Defaults** and **Apply & close** before uninstalling.
+1. Remove the Better Controller line from `StartUpCommands.txt`. If it is the only command you can delete the file.
+2. In `Plugins`, remove `BetterControllerPlugin.dll` and `BetterControllerPlugin_description.txt`.
+3. To undo the GVK fix, open `Managed`. If you have not replaced GVK or installed another assembly mod since, move `Assembly-CSharp.dll` out of the folder and rename `Assembly-CSharp.dll.before-better-controller` to `Assembly-CSharp.dll`.
 
-## Build and test
+## For developers
 
-Use PowerShell 7 on Windows with the .NET SDK installed. The automated tests also need the Windows .NET Framework 4 compiler and the 32-bit Mono runtime bundled with the game.
+Use PowerShell 7.2 or later on Windows with the .NET SDK installed. The automated tests also need the Windows .NET Framework 4 compiler and the 32-bit Mono runtime bundled with the game.
 
 ```powershell
 .\Build.ps1 -Test
 .\Build.ps1 -Test -Install
 ```
 
-Pass `-GamePath 'D:\SteamLibrary\steamapps\common\RWBY_GE'` for a different Steam library. Omit `-Install` to build without changing the game folder.
+Pass `-GamePath 'D:\SteamLibrary\steamapps\common\RWBY_GE'` for a different Steam library. The build creates a ZIP and an unpacked folder in `dist`. Only `-Install` writes to the game directory.
 
-The build targets the game's Unity libraries. It omits invalid parameter names in a local compiler reference under `build\refs` so Roslyn can read GVK's assembly. Do not install or distribute that reference. Only the two files in `dist` are needed.
+The package builder verifies the exact GVK assembly and backup, keeps existing startup commands and includes the Better Controller command once. The compiler uses a separate reference under `build\refs` with invalid parameter names cleared so Roslyn can read GVK's assembly. Keep compiler references and test files out of the game.
 
-The tests run the plugin with the original game assemblies using a standalone Mono host. They check the stock layout, swaps, saving and loading, special attack bindings, restoring defaults, and simulated button input. They do not start Steam or modify a player profile.
+Tests run the extracted plugin with the game's Mono runtime. They check the stock layout, swaps, saving and loading, special attack bindings, restoring defaults and simulated button input. A separate test runs GVK's startup parser with a test plugin and skips the Unity GUI in a disposable assembly copy. These tests leave Steam and your player profile alone.
