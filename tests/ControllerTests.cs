@@ -28,8 +28,17 @@ internal static class ControllerTests
         Check(!draft.Assign(0, Button.Start, out other), "reserved Start");
         Check(!draft.Assign(0, Button.None, out other), "unassigned regular action");
         Check(!draft.Assign(Layout.Ultimate, Button.Action1, out other), "occupied single ultimate");
-        Check(draft.Assign(Layout.Ultimate, Button.LeftStickButton, out other), "dedicated ultimate");
+        Check(draft[Layout.LockOn] == Button.LeftStickButton, "lock-on default");
+        Check(draft.Assign(Layout.LockOn, Button.RightStickButton, out other) && other == 8 &&
+            draft[8] == Button.LeftStickButton, "swap lock and power-up");
+        Check(draft.Assign(Layout.Ultimate, Button.DPadRight, out other), "dedicated ultimate");
         Check(Layout.Decode(draft.Encode()).Encode() == draft.Encode(), "saved buttons");
+        string old = defaults.Encode().Substring(0, defaults.Encode().LastIndexOf(','));
+        Check(Layout.Decode(old).Encode() == defaults.Encode(), "upgrade original layout");
+        string custom = old.Substring(0, old.LastIndexOf(',') + 1) + (int)Button.LeftStickButton;
+        Layout upgraded = Layout.Decode(custom);
+        Check(upgraded.Encode().StartsWith(custom + ",") && upgraded[Layout.LockOn] == Button.DPadRight,
+            "upgrade with left stick occupied");
         Check(Layout.Decode("2,7").Encode() == defaults.Encode(), "incomplete save");
         Check(Layout.Decode(defaults.Encode().Replace("17,", "18,")).Encode() == defaults.Encode(), "duplicate save");
         Console.WriteLine("Layout, conflicts and persistence passed.");
@@ -62,6 +71,7 @@ internal static class ControllerTests
         player.Attack.ResetBindings();
         bindings.Refresh(layout);
         Check(Read(player.Attack) == Button.Action1, "game reset recovered");
+        layout.Assign(Layout.LockOn, Button.DPadLeft, out other);
         layout.Assign(Layout.Ultimate, Button.LeftStickButton, out other);
         bindings.Apply(layout);
         Check(Read(player.Special_Controller_LB) == Button.LeftStickButton && Read(player.Special_Controller_RB) == Button.LeftStickButton, "single ultimate");
@@ -71,6 +81,39 @@ internal static class ControllerTests
         bindings.Restore();
         Check(player.Enabled && Read(player.Attack) == Button.Action3 && Read(player.Jump) == Button.Action1, "restore");
         Console.WriteLine("Game PlayerInput and InControl passed.");
+    }
+
+    static void TestCamera()
+    {
+        float center = Targeting.Score(.5f, .5f, 10, 12, 0, 0, 0);
+        Check(center < Targeting.Score(.1f, .5f, 5, 4, 0, 0, 0), "prefer center");
+        Check(center > Targeting.Score(.5f, .5f, 5, 4, 0, 0, 0), "break ties by range");
+        Check(float.IsInfinity(Targeting.Score(.5f, .5f, -1, 5, 0, 0, 0)), "behind camera");
+        Check(float.IsInfinity(Targeting.Score(1.1f, .5f, 4, 5, 0, 0, 0)), "off screen");
+        Check(float.IsInfinity(Targeting.Score(.5f, .5f, 40, 31, 0, 0, 0)), "out of range");
+        Check(float.IsInfinity(Targeting.Score(.2f, .5f, 4, 5, 1, .5f, .5f)), "wrong side");
+        Check(Targeting.Score(.4f, .5f, 4, 5, -1, .5f, .5f) <
+            Targeting.Score(.1f, .5f, 4, 5, -1, .5f, .5f), "nearest left neighbor");
+        bool armed = false;
+        Check(Targeting.Flick(.9f, ref armed) == 0 && Targeting.Flick(0, ref armed) == 0 &&
+            Targeting.Flick(-.9f, ref armed) == -1 && Targeting.Flick(-.9f, ref armed) == 0 &&
+            Targeting.Flick(.2f, ref armed) == 0 && Targeting.Flick(.8f, ref armed) == 1, "one switch per flick");
+        Check(Targeting.Heading(0, 0, 53) == 53 && Targeting.Heading(1, 0, 0) == 90 &&
+            Targeting.Heading(-1, 0, 0) == -90, "orbit heading");
+        PlayerInput player = new PlayerInput();
+        // Simulate axes already read from hardware. Pressing a real control
+        // calls Unity's native frame clock, unavailable in the Mono host.
+        const BindingFlags fields = BindingFlags.NonPublic | BindingFlags.Instance;
+        var x = typeof(TwoAxisInputControl).GetField("<X>k__BackingField", fields);
+        var y = typeof(TwoAxisInputControl).GetField("<Y>k__BackingField", fields);
+        x.SetValue(player.AnalogCamera, .95f);
+        y.SetValue(player.MouseCamera, .8f);
+        Check(player.AnalogCamera.X > .8f, "deflected stick");
+        EnemyLock.ConsumeLook(player, .016f);
+        Check(player.AnalogCamera.X == 0 && player.MouseCamera.Y == 0, "consume look only");
+        Check(Read(player.AnalogCameraRight) == Button.RightStickRight, "normal look binding retained");
+        Check(InputDevice.Null.RightStick != null && InputDevice.Null.RightStick.X == 0, "keyboard-only stick");
+        Console.WriteLine("Target selection, switching, orbit and camera input passed.");
     }
 
     static void TestCapture()
@@ -105,7 +148,7 @@ internal static class ControllerTests
 
     static int Main()
     {
-        try { TestLayout(); TestGame(); TestCapture(); return 0; }
+        try { TestLayout(); TestGame(); TestCapture(); TestCamera(); return 0; }
         catch (Exception ex) { Console.Error.WriteLine(ex); return 1; }
     }
 }

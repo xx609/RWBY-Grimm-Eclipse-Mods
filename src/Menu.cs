@@ -20,7 +20,8 @@ namespace BetterController
 
         private void OnGUI()
         {
-            if (!available || bindings == null || closing) return;
+            if (bindings == null || closing) return;
+            if (!available && !enemyLock.Active && Time.unscaledTime >= enemyLock.MissUntil) return;
             if (text == null)
             {
                 text = new GUIStyle(GUI.skin.label);
@@ -37,6 +38,11 @@ namespace BetterController
             {
                 GUI.depth = -5000;
                 GUI.color = Color.white;
+                if (!available)
+                {
+                    if (Event.current.type == EventType.Repaint) DrawLock();
+                    return;
+                }
                 float scale = Mathf.Min(Screen.width / (Width + 32f), Screen.height / (Height + 32f));
                 if (!opened)
                 {
@@ -66,6 +72,38 @@ namespace BetterController
             }
         }
 
+        private void DrawLock()
+        {
+            float scale = Mathf.Clamp(Screen.height / 900f, .8f, 2f);
+            Vector3 screen;
+            if (enemyLock.Marker(out screen))
+            {
+                GUI.matrix = Matrix4x4.TRS(new Vector3(screen.x, Screen.height - screen.y, 0),
+                    Quaternion.Euler(0, 0, 45), new Vector3(scale, scale, 1));
+                // A hollow diamond with a dark outline stays visible on light
+                // and dark enemies while leaving the impact point visible.
+                Outline(11, 5, Ink);
+                Outline(9.5f, 2, Color.white);
+                Fill(new Rect(-3, -3, 6, 6), Ink);
+                Fill(new Rect(-2, -2, 4, 4), Gold);
+            }
+            else if (Time.unscaledTime < enemyLock.MissUntil)
+            {
+                GUI.matrix = Matrix4x4.TRS(new Vector3(Screen.width * .5f, Screen.height * .64f, 0),
+                    Quaternion.identity, new Vector3(scale, scale, 1));
+                Fill(new Rect(-110, 0, 220, 36), new Color(.05f, .06f, .09f, .78f));
+                Label(new Rect(-110, 0, 220, 36), "No enemy in view", 18, Color.white, TextAnchor.MiddleCenter, true);
+            }
+        }
+
+        private static void Outline(float radius, float width, Color color)
+        {
+            Fill(new Rect(-radius, -radius, 2 * radius, width), color);
+            Fill(new Rect(-radius, radius - width, 2 * radius, width), color);
+            Fill(new Rect(-radius, -radius, width, 2 * radius), color);
+            Fill(new Rect(radius - width, -radius, width, 2 * radius), color);
+        }
+
         private void DrawMenu()
         {
             Fill(new Rect(0, 0, Width, Height), Ink);
@@ -76,7 +114,7 @@ namespace BetterController
             Label(new Rect(28, 61, 300, 28), "GAMEPLAY", 15, Muted, TextAnchor.MiddleLeft, true);
             Label(new Rect(378, 61, 284, 28), "BUTTON", 15, Muted, TextAnchor.MiddleCenter, true);
 
-            for (int i = 0; i < Layout.Actions.Length; ++i) DrawRow(i, 95 + i * 44);
+            for (int i = 0; i < Layout.Actions.Length; ++i) DrawRow(i, 95 + i * 41);
             Label(new Rect(18, 630, 708, 36), Hint(), 18, Gold, TextAnchor.MiddleCenter, false);
             Label(new Rect(18, 666, 708, 32), Instructions(), 17, Muted, TextAnchor.MiddleCenter, false);
 
@@ -101,25 +139,25 @@ namespace BetterController
         {
             bool focus = row == selected;
             bool active = mode == Mode.Browse || (focus && mode == Mode.Choose);
-            Rect area = new Rect(24, y, 696, 41);
+            Rect area = new Rect(24, y, 696, 38);
             bool hover = active && area.Contains(Event.current.mousePosition);
             Fill(area, focus ? Selected : hover ? Hover : Slate);
-            if (focus) Fill(new Rect(24, y, 5, 41), Ruby);
-            Label(new Rect(44, y, 275, 41), Layout.Actions[row], 20, Color.white, TextAnchor.MiddleLeft, focus);
+            if (focus) Fill(new Rect(24, y, 5, 38), Ruby);
+            Label(new Rect(44, y, 275, 38), Layout.Actions[row], 20, Color.white, TextAnchor.MiddleLeft, focus);
             string value = draft.Label(row, ps);
             if (focus && mode == Mode.Choose) value = draft.ButtonLabel(Choice, ps);
             if (focus && mode == Mode.Listen)
                 value = waitingForRelease ? "Release buttons" : "Press a button...";
-            Label(new Rect(366, y, 308, 41), value, 20, focus ? Gold : Color.white, TextAnchor.MiddleCenter, true);
+            Label(new Rect(366, y, 308, 38), value, 20, focus ? Gold : Color.white, TextAnchor.MiddleCenter, true);
             if (!active) return;
             if (Arrow(320, y, "<")) { selected = row; Cycle(-1); }
             if (Arrow(674, y, ">")) { selected = row; Cycle(1); }
-            if (Hit(new Rect(24, y, 296, 41)) || Hit(new Rect(366, y, 308, 41))) Activate(row);
+            if (Hit(new Rect(24, y, 296, 38)) || Hit(new Rect(366, y, 308, 38))) Activate(row);
         }
 
         private bool Arrow(int x, int y, string direction)
         {
-            Rect rect = new Rect(x, y, 46, 41);
+            Rect rect = new Rect(x, y, 46, 38);
             Label(rect, direction, 23, rect.Contains(Event.current.mousePosition) ? Color.white : Accent,
                 TextAnchor.MiddleCenter, true);
             return Hit(rect);
@@ -139,6 +177,7 @@ namespace BetterController
                 return "Confirm to swap with " + Layout.Actions[other] + ".";
             }
             if (status != null && Time.realtimeSinceStartup < statusUntil) return status;
+            if (selected == Layout.LockOn) return "G or middle click also locks on. Flick the right stick or scroll to switch.";
             return selected == Layout.Ultimate ? "Use Dodge + Interact together, or assign a free button." :
                 "Choosing an occupied button swaps the two actions.";
         }

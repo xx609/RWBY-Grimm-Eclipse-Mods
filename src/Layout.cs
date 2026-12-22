@@ -7,11 +7,11 @@ namespace BetterController
     // The order of these rows is part of the v1 save format.
     internal sealed class Layout
     {
-        internal const int Dodge = 4, Interact = 6, Ultimate = 11;
+        internal const int Dodge = 4, Interact = 6, Ultimate = 11, LockOn = 12;
         internal static readonly string[] Actions = {
             "Light attack", "Heavy attack", "Ranged attack", "Jump",
             "Dodge / sprint", "Counter", "Interact / revive", "Center camera",
-            "Use power-up", "Taunt", "Skills", "Ultimate"
+            "Use power-up", "Taunt", "Skills", "Ultimate", "Lock on / release"
         };
         internal static readonly Button[] Buttons = {
             Button.Action1, Button.Action2, Button.Action3, Button.Action4,
@@ -30,7 +30,7 @@ namespace BetterController
         private readonly Button[] values = {
             Button.Action3, Button.Action4, Button.RightTrigger, Button.Action1,
             Button.LeftBumper, Button.Action2, Button.RightBumper, Button.LeftTrigger,
-            Button.RightStickButton, Button.DPadDown, Button.DPadUp, Button.None
+            Button.RightStickButton, Button.DPadDown, Button.DPadUp, Button.None, Button.LeftStickButton
         };
 
         internal Button this[int index] { get { return values[index]; } }
@@ -97,7 +97,7 @@ namespace BetterController
             Layout result = new Layout();
             if (string.IsNullOrEmpty(saved)) return result;
             string[] codes = saved.Split(',');
-            if (codes.Length != Actions.Length) return result;
+            if (codes.Length != Actions.Length && codes.Length != LockOn) return result;
             for (int i = 0; i < codes.Length; ++i)
             {
                 int code;
@@ -108,6 +108,14 @@ namespace BetterController
                 if (Array.IndexOf(Buttons, button) < 0 || Array.IndexOf(result.values, button, 0, i) >= 0)
                     return new Layout();
                 result.values[i] = button;
+            }
+            // Earlier layouts have twelve rows. Keep every existing assignment,
+            // including a dedicated Ultimate on the left stick, when upgrading.
+            if (codes.Length == LockOn && result.Occupant(Button.LeftStickButton) != LockOn)
+            {
+                result.values[LockOn] = Button.None;
+                foreach (Button button in Buttons)
+                    if (result.Occupant(button) < 0) { result.values[LockOn] = button; break; }
             }
             return result;
         }

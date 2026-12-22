@@ -1,2 +1,3 @@
 Remap gameplay buttons in the main menu, Settings or pause menu.
 Press F7 or hold LB + RB (L1 + R1). Choose Apply & close to save.
+Lock on with LS click, G or middle click. Flick the right stick or scroll to switch.

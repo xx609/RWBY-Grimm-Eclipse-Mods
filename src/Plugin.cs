@@ -35,6 +35,7 @@ namespace BetterController
         private static readonly FieldInfo PausePanel = typeof(GameState_Main).GetField(
             "m_inGameMenuController", BindingFlags.NonPublic | BindingFlags.Instance);
         private Bindings bindings;
+        private readonly EnemyLock enemyLock = new EnemyLock();
         private Layout saved, draft;
         private GameState state;
         private MainMenuPanel mainPanel;
@@ -55,14 +56,42 @@ namespace BetterController
             saved = Layout.Decode(PlayerPrefs.GetString(Pref, ""));
         }
 
+        private void OnEnable()
+        {
+            InputManager.OnUpdate += UpdateLock;
+        }
+
         private void OnDisable()
         {
+            InputManager.OnUpdate -= UpdateLock;
+            enemyLock.Release();
             Close();
             if (bindings != null)
             {
                 try { bindings.Restore(); }
                 catch (Exception e) { Debug.LogException(e); }
                 bindings = null;
+            }
+        }
+
+        // Run after InControl has read the device, before the game positions
+        // its camera in LateUpdate. Do not intercept input in a menu or chat.
+        private void UpdateLock(ulong tick, float deltaTime)
+        {
+            try
+            {
+                if (!(state is GameState_Main) || opened || available || bindings == null ||
+                    !bindings.Input.Enabled || Time.timeScale == 0)
+                {
+                    enemyLock.Release();
+                    return;
+                }
+                enemyLock.Tick(bindings.Input, saved);
+            }
+            catch (Exception e)
+            {
+                enemyLock.Release();
+                Debug.LogException(e);
             }
         }
 
@@ -99,6 +128,7 @@ namespace BetterController
             PlayerInput input = app == null ? null : app.PlayerInput;
             if (input == null || bindings == null || !ReferenceEquals(input, bindings.Input))
             {
+                enemyLock.Release();
                 Close();
                 available = false;
                 if (bindings != null) bindings.Restore();
@@ -112,6 +142,7 @@ namespace BetterController
 
             if (state != app.State)
             {
+                enemyLock.Release();
                 Close();
                 state = app.State;
                 pause = null;
@@ -161,6 +192,7 @@ namespace BetterController
 
         private void Open()
         {
+            enemyLock.Release();
             draft = saved.Copy();
             selected = 0;
             mode = Mode.Browse;
