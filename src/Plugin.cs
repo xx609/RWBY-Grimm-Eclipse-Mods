@@ -35,6 +35,8 @@ namespace BetterController
         private static readonly FieldInfo PausePanel = typeof(GameState_Main).GetField(
             "m_inGameMenuController", BindingFlags.NonPublic | BindingFlags.Instance);
         private Bindings bindings;
+        private PromptIcons prompts;
+        private float promptRetryAt;
         private readonly EnemyLock enemyLock = new EnemyLock();
         private Layout saved, draft;
         private GameState state;
@@ -66,11 +68,39 @@ namespace BetterController
             InputManager.OnUpdate -= UpdateLock;
             enemyLock.Release();
             Close();
+            ClearPrompts();
             if (bindings != null)
             {
                 try { bindings.Restore(); }
                 catch (Exception e) { Debug.LogException(e); }
                 bindings = null;
+            }
+        }
+
+        private void ClearPrompts()
+        {
+            if (prompts != null) prompts.Dispose();
+            prompts = null;
+        }
+
+        private void UpdatePrompts(ApplicationManager app)
+        {
+            if (Time.realtimeSinceStartup < promptRetryAt) return;
+            try
+            {
+                GameplayDatabase game = app.GameplayDatabase;
+                InputBindingDatabase database = game == null ? null : game.InputBindingDatabase;
+                if (prompts != null && prompts.Database != database) ClearPrompts();
+                if (database == null) return;
+                if (prompts == null) prompts = new PromptIcons(bindings.Input, database);
+                prompts.Refresh(state is GameState_Main);
+            }
+            catch (Exception e)
+            {
+                // Keep input and the editor available even if HUD setup fails.
+                Debug.LogException(e);
+                promptRetryAt = Time.realtimeSinceStartup + 5;
+                ClearPrompts();
             }
         }
 
@@ -130,6 +160,7 @@ namespace BetterController
             {
                 enemyLock.Release();
                 Close();
+                ClearPrompts();
                 available = false;
                 if (bindings != null) bindings.Restore();
                 bindings = null;
@@ -155,6 +186,8 @@ namespace BetterController
                 refreshAt = Time.realtimeSinceStartup + 1;
                 bindings.Refresh(saved);
             }
+            bindings.CheckRebinds();
+            UpdatePrompts(app);
             available = CanEdit(state);
             if (!available)
             {

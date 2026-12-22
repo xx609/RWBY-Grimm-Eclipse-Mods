@@ -62,7 +62,8 @@ $csc = Join-Path $Matches[2] "$($Matches[1])\Roslyn\bincore\csc.dll"
 $flags = @('/nologo','/noconfig','/nostdlib+','/langversion:3','/optimize+','/deterministic+','/warnaserror+')
 $sources = @(Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'src') -Filter '*.cs' | Sort-Object Name | ForEach-Object FullName)
 New-Item -ItemType Directory -Force -Path $dist | Out-Null
-& dotnet $csc @flags @references /target:library "/out:$dll" @sources
+& (Join-Path $PSScriptRoot 'tools\New-PromptAtlas.ps1') -Assembly (Join-Path $managed 'Assembly-CSharp.dll') -Build $build
+& dotnet $csc @flags @references /target:library "/out:$dll" "/resource:$build\Prompts.png,Prompts.png" "/resource:$build\Prompts.txt,Prompts.txt" @sources
 if ($LASTEXITCODE -ne 0) { throw 'Plugin compilation failed.' }
 $description = 'BetterControllerPlugin_description.txt'
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot $description) -Destination $dist -Force

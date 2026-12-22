@@ -83,6 +83,100 @@ internal static class ControllerTests
         Console.WriteLine("Game PlayerInput and InControl passed.");
     }
 
+    static void TestPrompts()
+    {
+        PlayerInput player = new PlayerInput();
+        Bindings bindings = new Bindings(player);
+        var prompts = new System.Collections.Generic.Dictionary<string, Prompt>();
+        foreach (Prompt prompt in Prompt.All(player))
+        {
+            prompts.Add(prompt.Name.Substring("InputBinding_".Length), prompt);
+            Check(prompt.Controller == prompt.StockButton, "stock button " + prompt.Name);
+            if (!ReferenceEquals(prompt.Keyboard, null))
+                Check(Prompt.KeyId(prompt.Keyboard) == prompt.StockKey, "stock key " + prompt.Name + " " + Prompt.KeyId(prompt.Keyboard));
+        }
+        Check(prompts.Count == 14, "all game prompts");
+        Layout layout = new Layout();
+        int other;
+        layout.Assign(3, Button.Action2, out other);
+        layout.Assign(Layout.Interact, Button.RightTrigger, out other);
+        bindings.Apply(layout);
+        Check(prompts["Jump"].Controller == Button.Action2 && prompts["Counter"].Controller == Button.Action1,
+            "swapped prompts");
+        Check(prompts["Select"].Controller == Button.Action1 && prompts["Back"].Controller == Button.Action2,
+            "independent menu prompts");
+        Check(prompts["TeamAttack"].Controller == Button.RightTrigger && prompts["Interact"].Controller == Button.RightTrigger &&
+            prompts["Controller_Special_RB"].Controller == Button.RightTrigger, "shared interact and combo");
+        layout.Assign(Layout.Ultimate, Button.DPadRight, out other);
+        bindings.Apply(layout);
+        Check(prompts["Controller_Special_LB"].Controller == Button.DPadRight &&
+            prompts["Controller_Special_RB"].Controller == Button.DPadRight, "dedicated ultimate prompt");
+
+        // GVK clears all bindings, listens across frames and adds just one input.
+        // Set the listener directly because ListenForBinding polls Unity devices.
+        FieldInfo listener = typeof(PlayerActionSet).GetField("listenWithAction",
+            BindingFlags.Instance | BindingFlags.NonPublic);
+        PlayerAction jump = player.Jump;
+        jump.ClearBindings();
+        listener.SetValue(player, jump);
+        bindings.CheckRebinds();
+        Check(jump.Bindings.Count == 0, "leave capture alone");
+        jump.AddBinding(new KeyBindingSource(Key.K));
+        jump.StopListeningForBinding();
+        bindings.CheckRebinds();
+        Check(Prompt.KeyId(prompts["Jump"].Keyboard) == "Key.K" && prompts["Jump"].Controller == Button.Action2,
+            "keyboard change retains swapped button");
+        jump.ClearBindings();
+        listener.SetValue(player, jump);
+        bindings.CheckRebinds();
+        jump.AddBinding(new DeviceBindingSource(Button.LeftTrigger));
+        jump.StopListeningForBinding();
+        bindings.CheckRebinds();
+        Check(Prompt.KeyId(prompts["Jump"].Keyboard) == "Key.K" && prompts["Jump"].Controller == Button.LeftTrigger,
+            "controller change retains key");
+        player.Interact.ClearBindings();
+        player.Interact.AddBinding(new MouseBindingSource(Mouse.MiddleButton));
+        bindings.CheckRebinds();
+        Check(Prompt.KeyId(prompts["TeamAttack"].Keyboard) == "Mouse.MiddleButton" &&
+            prompts["Interact"].Controller == Button.RightTrigger, "mouse and team attack");
+        player.Counter.ClearBindings();
+        bindings.CheckRebinds();
+        Check(player.Counter.Bindings.Count == 0, "respect tutorial restrictions");
+        player.Counter.ResetBindings();
+        bindings.Refresh(layout);
+        bindings.CheckRebinds();
+        Check(prompts["Counter"].Controller == Button.Action1, "button restored after tutorial");
+        BindingSource unchangedKey = prompts["Counter"].Keyboard;
+        player.Counter.ClearBindings();
+        player.Counter.AddBinding(unchangedKey);
+        bindings.CheckRebinds();
+        Check(prompts["Counter"].Controller == Button.None, "leave disabled button alone when key did not change");
+        player.Counter.ResetBindings();
+        bindings.Apply(new Layout());
+        Check(prompts["Jump"].Controller == Button.Action1 && Prompt.KeyId(prompts["Jump"].Keyboard) == "Key.K",
+            "pad reset leaves changed key");
+        player.Jump.ClearBindings();
+        player.Jump.AddBinding(new KeyBindingSource(Key.LeftControl, Key.P));
+        new Bindings(player).Apply(layout);
+        Check(((KeyBindingSource)prompts["Jump"].Keyboard).Control.Count == 2 &&
+            prompts["Jump"].Controller == Button.Action2, "keyboard-only profile at startup");
+
+        var assembly = typeof(Prompt).Assembly;
+        using (var stream = assembly.GetManifestResourceStream("Prompts.png"))
+            Check(stream.Length > 0 && stream.ReadByte() == 137, "embedded PNG");
+        using (var reader = new System.IO.StreamReader(assembly.GetManifestResourceStream("Prompts.txt")))
+        {
+            string[] ids = reader.ReadToEnd().Split(new char[] { '\r', '\n' });
+            foreach (Button button in Layout.Buttons)
+                foreach (string family in new string[] { "Xbox.", "PS." })
+                    Check(Array.IndexOf(ids, family + button) >= 0, "icon " + family + button);
+            foreach (Type type in new Type[] { typeof(Key), typeof(Mouse) })
+                foreach (string code in Enum.GetNames(type))
+                    if (code != "None") Check(Array.IndexOf(ids, type.Name + "." + code) >= 0, "icon " + code);
+        }
+        Console.WriteLine("All 14 prompt mappings, keyboard/mouse and controller rebinding, and icon coverage passed.");
+    }
+
     static void TestCamera()
     {
         float center = Targeting.Score(.5f, .5f, 10, 12, 0, 0, 0);
@@ -148,7 +242,7 @@ internal static class ControllerTests
 
     static int Main()
     {
-        try { TestLayout(); TestGame(); TestCapture(); TestCamera(); return 0; }
+        try { TestLayout(); TestGame(); TestCapture(); TestCamera(); TestPrompts(); return 0; }
         catch (Exception ex) { Console.Error.WriteLine(ex); return 1; }
     }
 }
