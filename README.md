@@ -1,12 +1,12 @@
 # Better Controller
 
-An in-game gamepad editor with live action icons and an enemy lock-on camera for **RWBY: Grimm Eclipse** on Windows. Built for the Steam game version 1.10.0r with [GVK's mod loader](https://steamcommunity.com/sharedfiles/filedetails/?id=954097543) 1.9.0c.
+An in-game controller, keyboard and mouse editor with live action icons and an enemy lock-on camera for **RWBY: Grimm Eclipse** on Windows. Built for the Steam game version 1.10.0r with [GVK's mod loader](https://steamcommunity.com/sharedfiles/filedetails/?id=954097543) 1.9.0c.
 
 ## Install once
 
 1. Close the game. In Steam, right-click **RWBY: Grimm Eclipse** and select **Manage → Browse local files**.
-2. Open `BetterController-1.3.0-GVK-1.9.0c-local.zip`. Drag its **rwby-ge_Data** folder into **RWBY_GE**, beside `rwby-ge.exe`. Merge the folders and replace the matching files.
-3. Launch normally. Click **Controller bindings** in the top right or press **F7**. GVK briefly shows the startup command. It disappears on its own.
+2. Open `BetterController-1.4.0-GVK-1.9.0c-local.zip`. Drag its **rwby-ge_Data** folder into **RWBY_GE**, beside `rwby-ge.exe`. Merge the folders and replace the matching files.
+3. Launch normally. Click **Key bindings** in the top right or press **F7**. GVK briefly shows the startup command. It disappears on its own.
 
 The mod loads on every launch. No installer, script or trip to the Plugins menu is needed.
 
@@ -14,9 +14,22 @@ The mod loads on every launch. No installer, script or trip to the Plugins menu 
 
 If you added commands to `rwby-ge_Data\StartUpCommands.txt` after the ZIP was made, keep your newer file when copying. Put `/loadPlugin BetterControllerPlugin.dll` on the first line once.
 
+## Unbind or reset controls
+
+Open **F7** and choose **Controller**, **Keyboard & mouse** or **More keys**. Use **Tab** or either bumper to switch tabs. The **More keys** tab includes movement, menus, chat, scoreboard and the second lock-on shortcut.
+
+| Change | Mouse | Keyboard | Xbox / PlayStation |
+| --- | --- | --- | --- |
+| Clear the selected binding | Unbind | Delete | X / Square |
+| Restore the selected default | Reset | R | Y / Triangle |
+
+**Reset controller** restores the gamepad layout. **Reset keyboard** restores both keyboard tabs, including mouse buttons. **Reset all** restores both devices. Choose **Apply & close** to save or **Discard** to keep your previous settings. Nothing is saved when you switch tabs.
+
+Clearing one device keeps the other device's binding. An unbound dynamic prompt shows a dash. Clearing Dodge or Interact disables the controller Ultimate combo until both buttons are assigned. You can still give Ultimate a dedicated button. Reset the Ultimate row to return to the combo.
+
 ## Action icons
 
-- **Keyboard and mouse** — Use **Mods → Key Bindings** in the main menu. Shared actions keep their controller buttons when you change a key or mouse button.
+- **Keyboard and mouse** — Use **F7 → Keyboard & mouse** to save changes. Prompts also follow live changes made in GVK's **Mods → Key Bindings** menu.
 - **Controller** — Open **F7**, change a button and choose **Apply & close**. Swapped actions update together. A dedicated Ultimate displays one button. The combo displays both buttons.
 
 The game switches icons as you switch devices. For example, assigning Skills to **K** and **Y / Triangle** makes the **New Skills** prompt show the appropriate one. Steam Input can present a PlayStation controller as an Xbox controller, in which case the game shows Xbox labels.
@@ -37,28 +50,28 @@ Return the stick to center before flicking it again. The camera favors visible e
 
 When a target dies, the camera looks for another visible enemy. It releases if none are nearby, the target moves too far away, a wall blocks the view for more than 0.75 seconds, or you leave gameplay.
 
-To change the controller button, open **F7 → Lock on / release**. Assigning the right stick click will swap it with **Use power-up** on the default layout. Existing layouts keep their bindings. If the left stick click was taken, the editor assigns a free button instead. If your text input method captures **G**, use middle click.
+To change the controller button, open **F7 → Controller → Lock on / release**. Assigning the right stick click will swap it with **Use power-up** on the default layout. Set or clear **G** under **Keyboard & mouse → Lock on / release** and middle click under **More keys → Lock on / alternate**.
 
 ## Edit a layout
 
-1. From the main menu, Settings or the in-game pause menu, press **F7**, click **Controller bindings**, or hold **LB + RB** (**L1 + R1**) for about a second.
-2. Select an action with **A** / **Cross**, Enter or a click. Release the selection button, then press the desired controller button. Esc or Start cancels capture. Capture also times out after ten seconds.
-3. Alternatively, use **left / right** or the on-screen arrows to preview a button and confirm with **A** / **Cross**, Enter or **Use button**. You can do this without a connected gamepad.
-4. Choose **Apply & close** to save. **Defaults** stages the original layout. **Discard** closes without saving.
+1. From the main menu, Settings or the in-game pause menu, press **F7**, click **Key bindings**, or hold **LB + RB** (**L1 + R1**) for about a second.
+2. Choose a tab. Select an action with **A** / **Cross**, Enter or a click. Release the selection button, then press the new controller button, key, key combination or mouse button. Esc or Start cancels capture. Capture also times out after ten seconds.
+3. On the controller tab, you can also use **left / right** or the on-screen arrows to preview a button and confirm with **A** / **Cross**, Enter or **Use button**. You can do this without a connected gamepad.
+4. Choose **Apply & close** to save. **Discard** closes without saving.
 
 Use the D-pad, left stick or arrow keys to move. From the first action, press up to reach the bottom buttons. Outside capture, **B** / **Circle** or Esc backs out of the current step. F7 closes without saving.
 
 ### What changes
 
 - Remap light, heavy and ranged attacks, jump, dodge/sprint, counter, interact/revive, center camera, power-up, taunt, skills, Ultimate and lock-on.
-- Choose any face button, bumper, trigger, stick click or D-pad direction. An occupied button swaps the two actions.
+- Choose any face button, bumper, trigger, stick click or D-pad direction. An occupied button swaps the two actions. If an unbound action takes an occupied button, its previous owner becomes unbound.
 - Ultimate follows **Dodge + Interact** by default. To give it a dedicated button, pick a free one, such as D-pad right on the stock layout. To switch back, cycle Ultimate to the two-button choice.
-- The layout is shared by the primary player's controllers on this Windows account. Unity stores it under the PlayerPrefs key `BetterController.v1`. The editor leaves existing keyboard and mouse bindings, stick movement, menu navigation, pause and scoreboard controls unchanged.
+- Unity stores the primary player's layout under the PlayerPrefs keys `BetterController.v1` and `BetterController.Keyboard.v1`. Previous controller layouts are preserved. F7 and the editor's navigation shortcuts stay available even if you clear gameplay controls.
 - Other mods' shortcuts and additional split-screen players are outside the editor.
 
 ## Uninstall
 
-To clear your saved layout first, select **Defaults** and **Apply & close**. Close the game and open `rwby-ge_Data`.
+To restore defaults first, select **Reset all** and **Apply & close**. Close the game and open `rwby-ge_Data`.
 
 1. Remove the Better Controller line from `StartUpCommands.txt`. If it is the only command you can delete the file.
 2. In `Plugins`, remove `BetterControllerPlugin.dll` and `BetterControllerPlugin_description.txt`.

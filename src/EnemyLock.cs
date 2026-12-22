@@ -20,7 +20,7 @@ namespace BetterController
         private GrimmCharacter target;
         private int mask;
         private float yawVelocity, pitchVelocity, blockedFor, nextScroll;
-        private bool stickArmed;
+        private bool stickArmed, lockHeld;
         internal float MissUntil { get; private set; }
         internal bool Active { get { return !ReferenceEquals(target, null); } }
 
@@ -74,11 +74,13 @@ namespace BetterController
             MissUntil = 0;
         }
 
-        internal void Tick(PlayerInput input, Layout layout)
+        internal void Tick(PlayerInput input, Layout layout, KeyboardLayout keys)
         {
             InputDevice pad = input.Device ?? InputManager.ActiveDevice;
-            bool toggle = Input.GetKeyDown(KeyCode.G) || Input.GetMouseButtonDown(2)
-                || pad.GetControl(layout[Layout.LockOn]).WasPressed;
+            bool pressed = keys.LockPressed(pad);
+            bool toggle = (pressed && !lockHeld) || (layout[Layout.LockOn] != InputControlType.None &&
+                pad.GetControl(layout[Layout.LockOn]).WasPressed);
+            lockHeld = pressed;
             if (!Active && !toggle) return;
             if (Active && (toggle || input.CameraCenter.WasPressed)) { Release(); return; }
 

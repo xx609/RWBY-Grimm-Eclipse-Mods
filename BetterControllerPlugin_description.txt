@@ -1,4 +1,4 @@
-Remap gameplay buttons in the main menu, Settings or pause menu.
-Press F7 or hold LB + RB (L1 + R1). Choose Apply & close to save.
+Press F7 or hold LB + RB (L1 + R1) in the main menu, Settings or pause menu.
+Remap, unbind or reset controller, keyboard and mouse controls. Apply & close saves changes.
 Action icons follow your keyboard, mouse and controller bindings.
-Lock on with LS click, G or middle click. Flick the right stick or scroll to switch.
+Default lock-on controls are LS click, G or middle click. Flick the right stick or scroll to switch.

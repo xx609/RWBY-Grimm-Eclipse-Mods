@@ -26,8 +26,9 @@ internal static class ControllerTests
         Check(draft.Assign(0, Button.Action1, out other) && other == 3, "swap attack and jump");
         Check(defaults[0] == Button.Action3 && draft[3] == Button.Action3, "draft isolation");
         Check(!draft.Assign(0, Button.Start, out other), "reserved Start");
-        Check(!draft.Assign(0, Button.None, out other), "unassigned regular action");
         Check(!draft.Assign(Layout.Ultimate, Button.Action1, out other), "occupied single ultimate");
+        Check(draft.Assign(0, Button.None, out other) && draft.Label(0, false) == "Unbound", "unassigned regular action");
+        Check(draft.Occupant(Button.Action1) == -1, "freed button");
         Check(draft[Layout.LockOn] == Button.LeftStickButton, "lock-on default");
         Check(draft.Assign(Layout.LockOn, Button.RightStickButton, out other) && other == 8 &&
             draft[8] == Button.LeftStickButton, "swap lock and power-up");
@@ -42,6 +43,77 @@ internal static class ControllerTests
         Check(Layout.Decode("2,7").Encode() == defaults.Encode(), "incomplete save");
         Check(Layout.Decode(defaults.Encode().Replace("17,", "18,")).Encode() == defaults.Encode(), "duplicate save");
         Console.WriteLine("Layout, conflicts and persistence passed.");
+    }
+
+    static void TestDefaultsAndUnbind()
+    {
+        var player = new PlayerInput();
+        var bindings = new Bindings(player);
+        Layout defaults = new Layout();
+        var keys = bindings.Keys.Copy();
+        Check(keys.Encode() == new KeyboardLayout().Encode(), "default keys match PlayerInput");
+        Check(KeyboardLayout.Decode("broken") == null, "malformed keyboard preferences");
+        Layout draft = defaults.Copy();
+        int other;
+        draft.Assign(Layout.Dodge, Button.None, out other);
+        Check(draft.Special(true) == Button.None && draft.Special(false) == Button.None, "disable incomplete combo");
+        bindings.Apply(draft);
+        Check(ReferenceEquals(Bindings.Source(player.Dodge), null) && !ReferenceEquals(Bindings.Keyboard(player.Dodge, false), null),
+            "clear only pad");
+        Check(player.Special_Controller_LB.Bindings.Count == 0 && player.Special_Controller_RB.Bindings.Count == 0,
+            "clear both halves of incomplete combo");
+        draft.Assign(Layout.Dodge, defaults[Layout.Dodge], out other);
+        draft.Assign(Layout.Ultimate, Button.None, out other);
+        draft.Assign(Layout.LockOn, Button.None, out other);
+        keys.Unbind(3);
+        keys.Unbind(Layout.LockOn);
+        keys.Unbind(KeyboardLayout.AlternateLock);
+        keys.Unbind(Layout.Ultimate);
+        keys.Assign(5, new KeyBindingSource(Key.LeftControl, Key.K));
+        keys.Assign(6, new MouseBindingSource(Mouse.Button4));
+        Check(bindings.Keys[3].Length == 1, "keyboard draft isolation");
+        KeyboardLayout loaded = KeyboardLayout.Decode(keys.Encode());
+        Check(loaded.Encode() == keys.Encode() && loaded[3].Length == 0 && loaded[KeyboardLayout.AlternateLock].Length == 0,
+            "keyboard shortcut persistence");
+        Check(Layout.Decode(draft.Encode())[Layout.Ultimate] == Button.None && Layout.Decode(defaults.Encode())[Layout.Ultimate] == Layout.Combo,
+            "unbound ultimate distinct from legacy combo");
+        bindings.Apply(Layout.Decode(draft.Encode()), loaded);
+        Check(Read(player.Jump) == Button.Action1 && ReferenceEquals(Bindings.Keyboard(player.Jump, false), null), "clear only keyboard");
+        Check(player.Special_Keyboard.Bindings.Count == 0 && player.Special_Controller_LB.Bindings.Count == 0, "disable both ultimates");
+        Check(Read(player.Dodge) == Button.LeftBumper, "reset one button");
+        Check(((KeyBindingSource)Bindings.Keyboard(player.Counter, false)).Control.Count == 2 &&
+            Prompt.KeyId(Bindings.Keyboard(player.Interact, false)) == "Mouse.Button4", "chord and mouse rebind");
+        draft.Assign(3, Button.None, out other);
+        bindings.Apply(draft, loaded);
+        bindings.CheckRebinds();
+        bindings.Refresh(draft);
+        Check(player.Jump.Bindings.Count == 0, "both unbound");
+        player.Jump.ResetBindings();
+        player.Special_Keyboard.ResetBindings();
+        player.Counter.ResetBindings();
+        bindings.CheckRebinds();
+        bindings.Refresh(draft);
+        Check(player.Jump.Bindings.Count == 0 && player.Special_Keyboard.Bindings.Count == 0 &&
+            ((KeyBindingSource)Bindings.Keyboard(player.Counter, false)).Control.Count == 2, "preserve clears across game reset");
+        loaded.Reset(3);
+        bindings.Apply(draft, loaded);
+        bindings.CheckRebinds();
+        Check(ReferenceEquals(Bindings.Source(player.Jump), null) && Prompt.KeyId(Bindings.Keyboard(player.Jump, false)) == "Key.Space",
+            "reset one key with pad unbound");
+        for (int i = 0; i < Layout.Actions.Length; ++i) draft.Assign(i, Button.None, out other);
+        for (int i = 0; i <= KeyboardLayout.AlternateLock; ++i) loaded.Unbind(i);
+        bindings.Apply(Layout.Decode(draft.Encode()), KeyboardLayout.Decode(loaded.Encode()));
+        bindings.CheckRebinds();
+        bindings.Refresh(draft);
+        Check(player.Jump.Bindings.Count == 0 && player.Counter.Bindings.Count == 0 && player.MenuUp.Bindings.Count == 2 &&
+            Read(player.MoveLeft) == Button.LeftStickLeft && Read(player.MenuClose) == Button.Action2, "clear all and keep navigation buttons");
+        bindings.Apply(defaults, new KeyboardLayout());
+        bindings.CheckRebinds();
+        Check(Read(player.Jump) == Button.Action1 && Read(player.Special_Controller_RB) == Button.RightBumper &&
+            player.MenuUp.Bindings.Count == 4 && player.MenuDown.Bindings.Count == 4, "restore both devices");
+        Check(new Bindings(player).Keys.Encode() == new KeyboardLayout().Encode(), "all default keys restored");
+        bindings.Restore();
+        Console.WriteLine("Reset, unbind, keyboard persistence, multiple shortcuts and combo recovery passed.");
     }
 
     static void TestGame()
@@ -242,7 +314,7 @@ internal static class ControllerTests
 
     static int Main()
     {
-        try { TestLayout(); TestGame(); TestCapture(); TestCamera(); TestPrompts(); return 0; }
+        try { TestLayout(); TestGame(); TestCapture(); TestCamera(); TestPrompts(); TestDefaultsAndUnbind(); return 0; }
         catch (Exception ex) { Console.Error.WriteLine(ex); return 1; }
     }
 }

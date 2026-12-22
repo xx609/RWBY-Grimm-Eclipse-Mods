@@ -8,6 +8,8 @@ namespace BetterController
     internal sealed class Layout
     {
         internal const int Dodge = 4, Interact = 6, Ultimate = 11, LockOn = 12;
+        // This value is used only in the editor. None always means unbound.
+        internal const Button Combo = (Button)(-1);
         internal static readonly string[] Actions = {
             "Light attack", "Heavy attack", "Ranged attack", "Jump",
             "Dodge / sprint", "Counter", "Interact / revive", "Center camera",
@@ -30,7 +32,7 @@ namespace BetterController
         private readonly Button[] values = {
             Button.Action3, Button.Action4, Button.RightTrigger, Button.Action1,
             Button.LeftBumper, Button.Action2, Button.RightBumper, Button.LeftTrigger,
-            Button.RightStickButton, Button.DPadDown, Button.DPadUp, Button.None, Button.LeftStickButton
+            Button.RightStickButton, Button.DPadDown, Button.DPadUp, Combo, Button.LeftStickButton
         };
 
         internal Button this[int index] { get { return values[index]; } }
@@ -49,25 +51,29 @@ namespace BetterController
 
         internal string ButtonLabel(Button button, bool ps)
         {
-            if (button == Button.None) return Label(Dodge, ps) + " + " + Label(Interact, ps);
+            if (button == Button.None) return "Unbound";
+            if (button == Combo) return values[Dodge] == Button.None || values[Interact] == Button.None
+                ? "Combo unavailable" : Label(Dodge, ps) + " + " + Label(Interact, ps);
             return (ps ? PlayStation : Xbox)[Array.IndexOf(Buttons, button)];
         }
 
         internal int Occupant(Button button)
         {
-            return button == Button.None ? -1 : Array.IndexOf(values, button);
+            return button == Button.None || button == Combo ? -1 : Array.IndexOf(values, button);
         }
 
         internal Button Special(bool left)
         {
-            return values[Ultimate] == Button.None ? values[left ? Dodge : Interact] : values[Ultimate];
+            if (values[Ultimate] != Combo) return values[Ultimate];
+            if (values[Dodge] == Button.None || values[Interact] == Button.None) return Button.None;
+            return values[left ? Dodge : Interact];
         }
 
-        // A taken button swaps places. An unassigned Ultimate has no spare button to exchange.
+        // A taken button swaps places. The combo has no single button to trade.
         internal bool Assign(int row, Button button, out int other)
         {
             other = -1;
-            if (button == Button.None && row == Ultimate)
+            if (button == Button.None || (button == Combo && row == Ultimate))
             {
                 values[row] = button;
                 return true;
@@ -77,7 +83,7 @@ namespace BetterController
             other = Occupant(button);
             if (other >= 0)
             {
-                if (values[row] == Button.None) return false;
+                if (values[row] == Combo) return false;
                 values[other] = values[row];
             }
             values[row] = button;
@@ -87,8 +93,10 @@ namespace BetterController
         internal string Encode()
         {
             string[] codes = new string[values.Length];
+            // Older saves use numeric zero for the Ultimate combo.
             for (int i = 0; i < values.Length; ++i)
-                codes[i] = ((int)values[i]).ToString(CultureInfo.InvariantCulture);
+                codes[i] = values[i] == Button.None ? "-" : values[i] == Combo ? "0" :
+                    ((int)values[i]).ToString(CultureInfo.InvariantCulture);
             return string.Join(",", codes);
         }
 
@@ -100,6 +108,7 @@ namespace BetterController
             if (codes.Length != Actions.Length && codes.Length != LockOn) return result;
             for (int i = 0; i < codes.Length; ++i)
             {
+                if (codes[i] == "-") { result.values[i] = Button.None; continue; }
                 int code;
                 if (!int.TryParse(codes[i], NumberStyles.None, CultureInfo.InvariantCulture, out code))
                     return new Layout();

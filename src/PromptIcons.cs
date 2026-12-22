@@ -78,6 +78,7 @@ namespace BetterController
             internal Sprite[] OriginalPad;
             internal BindingSource LastKey;
             internal Button LastButton;
+            internal bool Initialized;
 
             internal void SetController(Sprite[] sprites)
             {
@@ -136,7 +137,15 @@ namespace BetterController
         private Sprite KeyboardIcon(Row row, BindingSource source)
         {
             row.ClearChord();
-            if (ReferenceEquals(source, null)) return row.OriginalKey;
+            if (ReferenceEquals(source, null))
+            {
+                // Mute and turret navigation have baked keyboard hints with
+                // no corresponding InControl key in the original game.
+                PlayerAction action = row.Prompt.Action;
+                if (action == input.Mute || action == input.DPadLeft || action == input.DPadRight)
+                    return row.OriginalKey;
+                return atlas.Get("Unbound");
+            }
             KeyBindingSource key = source as KeyBindingSource;
             if (!ReferenceEquals(key, null) && key.Control.Count > 1)
             {
@@ -165,9 +174,9 @@ namespace BetterController
             foreach (Row row in rows)
             {
                 Prompt prompt = row.Prompt;
-                if (prompt.Action.IsListeningForBinding || prompt.Action.Bindings.Count == 0) continue;
+                if (prompt.Action.IsListeningForBinding) continue;
                 BindingSource key = prompt.Keyboard;
-                if (prompt.StockKey != null && !ReferenceEquals(key, row.LastKey))
+                if (prompt.StockKey != null && (!row.Initialized || !ReferenceEquals(key, row.LastKey)))
                 {
                     row.Asset.KeyboardAndMouse = KeyboardIcon(row, key);
                     row.LastKey = key;
@@ -178,6 +187,7 @@ namespace BetterController
                     row.SetController(button == prompt.StockButton ? row.OriginalPad : ControllerIcons(button));
                     row.LastButton = button;
                 }
+                row.Initialized = true;
             }
             UpdateUltimate(inGame);
         }
@@ -186,7 +196,7 @@ namespace BetterController
         {
             DeviceBindingSource a = Bindings.Source(input.Special_Controller_LB);
             DeviceBindingSource b = Bindings.Source(input.Special_Controller_RB);
-            bool single = inGame && !ReferenceEquals(a, null) && !ReferenceEquals(b, null) && a.Control == b.Control;
+            bool single = inGame && (ReferenceEquals(a, null) || ReferenceEquals(b, null) || a.Control == b.Control);
             if (!single) { RestoreCombo(); return; }
             if (left != null && plus != null || Time.realtimeSinceStartup < nextHudCheck) return;
             nextHudCheck = Time.realtimeSinceStartup + 1f;

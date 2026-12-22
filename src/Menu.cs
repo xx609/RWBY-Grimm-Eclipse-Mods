@@ -7,7 +7,8 @@ namespace BetterController
 {
     public sealed partial class Editor
     {
-        private const int Width = 744, Height = 784;
+        private const int Width = 864, Height = 816;
+        private static readonly Rect CancelCapture = new Rect(322, 744, 220, 48);
         private static readonly Color Ink = new Color32(18, 20, 28, 255);
         private static readonly Color Slate = new Color32(34, 38, 49, 255);
         private static readonly Color Hover = new Color32(54, 59, 73, 255);
@@ -52,7 +53,7 @@ namespace BetterController
                     Rect hint = new Rect(0, 0, 388, 39);
                     Fill(hint, hint.Contains(Event.current.mousePosition) ? Hover : new Color(0.05f, 0.06f, 0.09f, .88f));
                     Fill(new Rect(0, 0, 4, 39), Ruby);
-                    Label(new Rect(16, 0, 372, 39), "Controller bindings     F7   /   hold " + (ps ? "L1 + R1" : "LB + RB"),
+                    Label(new Rect(16, 0, 372, 39), "Key bindings      F7   /   hold " + (ps ? "L1 + R1" : "LB + RB"),
                         17, Color.white, TextAnchor.MiddleLeft, true);
                     if (Hit(hint)) Open();
                     return;
@@ -108,51 +109,89 @@ namespace BetterController
         {
             Fill(new Rect(0, 0, Width, Height), Ink);
             Fill(new Rect(0, 0, Width, 5), Ruby);
-            Label(new Rect(26, 15, 350, 48), "Controller bindings", 32, Color.white, TextAnchor.MiddleLeft, true);
+            Label(new Rect(26, 12, 295, 48), "Key bindings", 31, Color.white, TextAnchor.MiddleLeft, true);
             string name = device == InputDevice.Null || string.IsNullOrEmpty(device.Name) ? "No controller detected" : device.Name;
-            Label(new Rect(380, 19, 336, 40), name, 17, Muted, TextAnchor.MiddleRight, false);
-            Label(new Rect(28, 61, 300, 28), "GAMEPLAY", 15, Muted, TextAnchor.MiddleLeft, true);
-            Label(new Rect(378, 61, 284, 28), "BUTTON", 15, Muted, TextAnchor.MiddleCenter, true);
-
-            for (int i = 0; i < Layout.Actions.Length; ++i) DrawRow(i, 95 + i * 41);
-            Label(new Rect(18, 630, 708, 36), Hint(), 18, Gold, TextAnchor.MiddleCenter, false);
-            Label(new Rect(18, 666, 708, 32), Instructions(), 17, Muted, TextAnchor.MiddleCenter, false);
+            Label(new Rect(310, 16, 530, 40), page == Page.Controller ? name : "Keyboard & mouse",
+                17, Muted, TextAnchor.MiddleRight, false);
+            Tab(Page.Controller, 24, "Controller");
+            Tab(Page.Keyboard, 298, "Keyboard & mouse");
+            Tab(Page.More, 572, "More keys");
+            for (int i = 0; i < Rows.Length; ++i) DrawRow(i, 123 + i * 41);
+            Label(new Rect(18, 660, Width - 36, 36), Hint(), 18, Gold, TextAnchor.MiddleCenter, false);
+            Label(new Rect(18, 696, Width - 36, 32), Instructions(), 17, Muted, TextAnchor.MiddleCenter, false);
 
             if (mode == Mode.Browse)
             {
                 Footer(ApplyRow, 24, "Apply & close");
-                Footer(DefaultsRow, 260, "Defaults");
-                Footer(CancelRow, 496, "Discard");
+                Footer(DefaultsRow, 230, page == Page.Controller ? "Reset controller" : "Reset keyboard");
+                Footer(AllRow, 436, "Reset all");
+                Footer(CancelRow, 642, "Discard");
             }
             else if (mode == Mode.Listen)
             {
-                if (Click(new Rect(260, 712, 224, 48), "Cancel capture", Slate)) Back();
+                if (Click(CancelCapture, "Cancel capture", Slate)) Back();
             }
             else
             {
-                if (Click(new Rect(140, 712, 224, 48), "Use button", Ruby)) Bind(Choice);
-                if (Click(new Rect(380, 712, 224, 48), "Cancel", Slate)) Back();
+                if (Click(new Rect(202, 744, 222, 48), "Use button", Ruby)) Bind(Choice);
+                if (Click(new Rect(440, 744, 222, 48), "Cancel", Slate)) Back();
             }
+        }
+
+        private static bool OverCancel()
+        {
+            float scale = Mathf.Min(Screen.width / (Width + 32f), Screen.height / (Height + 32f));
+            Vector3 position = Input.mousePosition;
+            return CancelCapture.Contains(new Vector2((position.x - Screen.width * .5f) / scale + Width * .5f,
+                (Screen.height * .5f - position.y) / scale + Height * .5f));
+        }
+
+        private void Tab(Page tab, int x, string title)
+        {
+            Rect area = new Rect(x, 64, 268, 43);
+            bool current = page == tab;
+            bool hover = mode == Mode.Browse && area.Contains(Event.current.mousePosition);
+            Fill(area, current ? Selected : hover ? Hover : Slate);
+            if (current) Fill(new Rect(x, 104, 268, 3), Ruby);
+            Label(area, title, 19, current || hover ? Color.white : Muted, TextAnchor.MiddleCenter, true);
+            if (mode == Mode.Browse && Hit(area)) SwitchPage(tab);
         }
 
         private void DrawRow(int row, int y)
         {
             bool focus = row == selected;
             bool active = mode == Mode.Browse || (focus && mode == Mode.Choose);
-            Rect area = new Rect(24, y, 696, 38);
+            Rect area = new Rect(24, y, 626, 38);
             bool hover = active && area.Contains(Event.current.mousePosition);
             Fill(area, focus ? Selected : hover ? Hover : Slate);
             if (focus) Fill(new Rect(24, y, 5, 38), Ruby);
-            Label(new Rect(44, y, 275, 38), Layout.Actions[row], 20, Color.white, TextAnchor.MiddleLeft, focus);
-            string value = draft.Label(row, ps);
+            Label(new Rect(42, y, 255, 38), Rows[row], 19, Color.white, TextAnchor.MiddleLeft, focus);
+            string value = page == Page.Controller ? draft.Label(row, ps) : draftKeys.Label(KeyRow(row));
             if (focus && mode == Mode.Choose) value = draft.ButtonLabel(Choice, ps);
             if (focus && mode == Mode.Listen)
-                value = waitingForRelease ? "Release buttons" : "Press a button...";
-            Label(new Rect(366, y, 308, 38), value, 20, focus ? Gold : Color.white, TextAnchor.MiddleCenter, true);
+                value = waitingForRelease ? "Release controls" : page == Page.Controller ? "Press a button..." : "Press a key or click...";
+            Label(new Rect(336, y, 270, 38), value, value.Length > 21 ? 16 : 19,
+                value == "Unbound" || value == "Combo unavailable" ? Accent : focus ? Gold : Color.white, TextAnchor.MiddleCenter, true);
             if (!active) return;
-            if (Arrow(320, y, "<")) { selected = row; Cycle(-1); }
-            if (Arrow(674, y, ">")) { selected = row; Cycle(1); }
-            if (Hit(new Rect(24, y, 296, 38)) || Hit(new Rect(366, y, 308, 38))) Activate(row);
+            if (page == Page.Controller)
+            {
+                if (Arrow(290, y, "<")) { selected = row; Cycle(-1); }
+                if (Arrow(604, y, ">")) { selected = row; Cycle(1); }
+                if (Hit(new Rect(24, y, 266, 38)) || Hit(new Rect(336, y, 268, 38))) Activate(row);
+            }
+            else if (Hit(area)) Activate(row);
+            if (mode != Mode.Browse) return;
+            if (RowButton(655, y, 84, "Reset")) EditRow(row, false);
+            if (RowButton(744, y, 96, "Unbind")) EditRow(row, true);
+        }
+
+        private bool RowButton(int x, int y, int width, string title)
+        {
+            Rect area = new Rect(x, y, width, 38);
+            bool hover = area.Contains(Event.current.mousePosition);
+            Fill(area, hover ? Hover : Slate);
+            Label(area, title, 16, hover ? Color.white : Muted, TextAnchor.MiddleCenter, false);
+            return Hit(area);
         }
 
         private bool Arrow(int x, int y, string direction)
@@ -166,18 +205,24 @@ namespace BetterController
         private string Hint()
         {
             if (mode == Mode.Listen)
-                return "Press the new button for " + Layout.Actions[selected] + "   (" +
+                return "Choose a new input for " + Rows[selected] + "   (" +
                     Mathf.Max(0, Mathf.CeilToInt(listenUntil - Time.realtimeSinceStartup)) + "s)";
             if (mode == Mode.Choose)
             {
-                if (Choice == Button.None) return "Ultimate will use Dodge + Interact.";
+                if (Choice == Button.None) return "Confirm to unbind " + Rows[selected] + ".";
+                if (Choice == Layout.Combo) return "Ultimate will use Dodge + Interact.";
                 int other = draft.Occupant(Choice);
                 if (other < 0 || other == selected) return "Confirm to use " + draft.ButtonLabel(Choice, ps) + ".";
-                if (draft[selected] == Button.None) return "Used by " + Layout.Actions[other] + ". Pick a free button.";
+                if (draft[selected] == Layout.Combo) return "Used by " + Layout.Actions[other] + ". Pick a free button.";
+                if (draft[selected] == Button.None) return "Confirm to take this button and unbind " + Layout.Actions[other] + ".";
                 return "Confirm to swap with " + Layout.Actions[other] + ".";
             }
             if (status != null && Time.realtimeSinceStartup < statusUntil) return status;
-            if (selected == Layout.LockOn) return "G or middle click also locks on. Flick the right stick or scroll to switch.";
+            if (selected >= ApplyRow) return "Reset changes are staged until you choose Apply & close.";
+            if (page != Page.Controller) return "Select an action to bind a key or mouse button. Reset keyboard covers both keyboard tabs.";
+            if (draft[Layout.Ultimate] == Layout.Combo && draft.Special(true) == Button.None)
+                return "Bind Dodge and Interact to enable the Ultimate combo, or assign Ultimate its own button.";
+            if (selected == Layout.LockOn) return "You can also edit the two lock shortcuts on the keyboard tabs.";
             return selected == Layout.Ultimate ? "Use Dodge + Interact together, or assign a free button." :
                 "Choosing an occupied button swaps the two actions.";
         }
@@ -186,15 +231,18 @@ namespace BetterController
         {
             string ok = ps ? "Cross" : "A";
             string back = ps ? "Circle" : "B";
-            if (mode == Mode.Listen) return "Face buttons, triggers, bumpers, stick clicks or D-pad. Esc or Start cancels.";
+            if (mode == Mode.Listen) return page == Page.Controller ?
+                "Face buttons, triggers, bumpers, stick clicks or D-pad. Esc or Start cancels." :
+                "Release the key to confirm. Esc cancels.";
             if (mode == Mode.Choose) return "Left / right to browse     " + ok + " or Enter to use     " + back + " or Esc to cancel";
-            return "Up / down to move     " + ok + " or Enter to select     Left / right to choose     " + back + " or Esc to exit";
+            return "Tab / " + (ps ? "L1 R1" : "LB RB") + "  switch tabs      Enter / " + ok + "  bind      Del / " +
+                (ps ? "Square" : "X") + "  unbind      R / " + (ps ? "Triangle" : "Y") + "  reset      Esc / " + back + "  exit";
         }
 
         private void Footer(int row, int x, string title)
         {
-            Rect rect = new Rect(x, 712, 224, 48);
-            if (selected == row) Fill(new Rect(x - 3, 709, 230, 54), Color.white);
+            Rect rect = new Rect(x, 744, 198, 48);
+            if (selected == row) Fill(new Rect(x - 3, 741, 204, 54), Color.white);
             if (Click(rect, title, row == ApplyRow ? Ruby : Slate)) Activate(row);
         }
 

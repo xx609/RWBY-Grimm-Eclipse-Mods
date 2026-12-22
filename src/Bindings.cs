@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using InControl;
 using Button = InControl.InputControlType;
 
@@ -9,6 +10,10 @@ namespace BetterController
         internal readonly PlayerInput Input;
         private readonly PlayerAction[] actions;
         private readonly Button[] original;
+        private readonly PlayerAction[] keyboard;
+        private readonly KeyboardLayout defaults = new KeyboardLayout();
+        private readonly KeyboardLayout originalKeys = new KeyboardLayout();
+        internal KeyboardLayout Keys { get; private set; }
         private readonly Rebind[] shared;
 
         internal Bindings(PlayerInput input)
@@ -20,14 +25,23 @@ namespace BetterController
                 input.Special_Controller_LB, input.Special_Controller_RB
             };
             // A keyboard-only GVK profile may already be loaded at startup.
-            Layout defaults = new Layout();
-            shared = new Rebind[Layout.Ultimate + 1];
-            for (int i = 0; i < Layout.Ultimate; i++)
-                shared[i] = new Rebind(actions[i], defaults[i]);
-            shared[Layout.Ultimate] = new Rebind(input.MenuClose, Button.Action2);
+            Layout stock = new Layout();
+            keyboard = KeyboardLayout.Actions(input);
+            shared = new Rebind[keyboard.Length];
+            for (int i = 0; i < keyboard.Length; i++)
+            {
+                PlayerAction action = keyboard[i];
+                if (action == null) continue;
+                if ((i < Layout.Ultimate || action == input.MenuClose) && ReferenceEquals(Source(action), null)
+                    && !ReferenceEquals(Keyboard(action, false), null))
+                    action.AddBinding(new DeviceBindingSource(i < Layout.Ultimate ? stock[i] : Button.Action2));
+                originalKeys.Read(i, action);
+                shared[i] = new Rebind(action);
+            }
+            Keys = originalKeys.Copy();
             original = new Button[actions.Length];
             for (int i = 0; i < actions.Length; i++)
-                original[i] = RequiredSource(actions[i]).Control;
+                original[i] = Control(actions[i]);
         }
 
         internal void SetEnabled(bool enabled)
@@ -68,33 +82,41 @@ namespace BetterController
         private sealed class Rebind
         {
             private readonly PlayerAction action;
-            private DeviceBindingSource pad;
+            private readonly List<DeviceBindingSource> pads = new List<DeviceBindingSource>();
             private BindingSource key;
             private bool listening;
 
-            internal Rebind(PlayerAction action, Button fallback)
+            internal Rebind(PlayerAction action)
             {
                 this.action = action;
-                pad = Source(action) ?? new DeviceBindingSource(fallback);
-                Update();
+                Sync();
             }
 
-            internal void Update()
+            internal void Sync()
+            {
+                pads.Clear();
+                foreach (BindingSource source in action.Bindings)
+                    if (source is DeviceBindingSource) pads.Add((DeviceBindingSource)source);
+                key = Keyboard(action, false);
+                listening = false;
+            }
+
+            internal void Update(KeyboardLayout keys, int row)
             {
                 if (action.IsListeningForBinding) { listening = true; return; }
                 DeviceBindingSource currentPad = Source(action);
                 BindingSource currentKey = Keyboard(action, false);
-                if (!ReferenceEquals(currentKey, null))
+                if (!ReferenceEquals(currentKey, null) && (listening || !ReferenceEquals(key, currentKey)))
                 {
-                    if (ReferenceEquals(currentPad, null) && (listening || !ReferenceEquals(key, currentKey)))
-                        action.AddBinding(pad);
-                    key = currentKey;
+                    if (ReferenceEquals(currentPad, null))
+                        foreach (DeviceBindingSource pad in pads) action.AddBinding(pad);
+                    if (listening || (ReferenceEquals(currentPad, null) && pads.Count > 0)) keys.Read(row, action);
+                    Sync();
                 }
-                if (!ReferenceEquals(currentPad, null))
+                else if (listening && !ReferenceEquals(currentPad, null))
                 {
-                    pad = currentPad;
-                    if (listening && ReferenceEquals(currentKey, null) && !ReferenceEquals(key, null))
-                        action.AddBinding(key);
+                    foreach (BindingSource source in keys[row]) action.AddBinding(source);
+                    Sync();
                 }
                 listening = false;
             }
@@ -102,15 +124,14 @@ namespace BetterController
 
         internal void CheckRebinds()
         {
-            foreach (Rebind binding in shared) binding.Update();
+            for (int i = 0; i < shared.Length; ++i)
+                if (shared[i] != null) shared[i].Update(Keys, i);
         }
 
-        private static DeviceBindingSource RequiredSource(PlayerAction action)
+        private static Button Control(PlayerAction action)
         {
             DeviceBindingSource source = Source(action);
-            if (ReferenceEquals(source, null))
-                throw new InvalidOperationException("Missing controller binding for " + action.Name);
-            return source;
+            return ReferenceEquals(source, null) ? Button.None : source.Control;
         }
 
         // GVK can restore individual defaults, e.g. after its tutorial. Only
@@ -119,20 +140,64 @@ namespace BetterController
         {
             for (int i = 0; i < actions.Length; i++)
             {
-                DeviceBindingSource source = Source(actions[i]);
-                if (ReferenceEquals(source, null) || source.Control != original[i]) continue;
+                if (actions[i].IsListeningForBinding || original[i] == Button.None || Control(actions[i]) != original[i]) continue;
                 Button wanted = i < Layout.Ultimate ? layout[i] : layout.Special(i == Layout.Ultimate);
-                if (wanted != source.Control) Change(actions[i], source, wanted);
+                if (wanted == original[i]) continue;
+                Change(actions[i], wanted);
+                if (i < Layout.Ultimate) shared[i].Sync();
+            }
+            for (int i = 0; i < keyboard.Length; ++i)
+            {
+                PlayerAction action = keyboard[i];
+                if (action == null || action.IsListeningForBinding || action.Bindings.Count == 0) continue;
+                if (!Keys.Matches(i, action) && defaults.Matches(i, action))
+                {
+                    SetKeys(action, Keys[i]);
+                    shared[i].Sync();
+                }
             }
         }
 
-        private static void Change(PlayerAction action, DeviceBindingSource before, Button button)
+        // InControl's RemoveBinding leaves the old source visible until the
+        // next input poll. Rebuild only the affected action for immediate edits.
+        private static void SetKeys(PlayerAction action, BindingSource[] keys)
         {
-            if (!action.ReplaceBinding(before, new DeviceBindingSource(button)))
+            var other = new List<BindingSource>();
+            foreach (BindingSource source in action.Bindings)
+                if (!(source is KeyBindingSource || source is MouseBindingSource)) other.Add(source);
+            action.ClearBindings();
+            foreach (BindingSource key in keys) Add(action, key);
+            foreach (BindingSource source in other) Add(action, source);
+        }
+
+        private static void Add(PlayerAction action, BindingSource source)
+        {
+            if (!action.AddBinding(source))
+                throw new InvalidOperationException("Could not bind " + action.Name);
+        }
+
+        private static void Change(PlayerAction action, Button button)
+        {
+            DeviceBindingSource before = Source(action);
+            if (button == Button.None)
+            {
+                var retained = new List<BindingSource>();
+                foreach (BindingSource source in action.Bindings)
+                    if (!(source is DeviceBindingSource)) retained.Add(source);
+                action.ClearBindings();
+                foreach (BindingSource source in retained) Add(action, source);
+            }
+            else if (ReferenceEquals(before, null)) Add(action, new DeviceBindingSource(button));
+            else if (!action.ReplaceBinding(before, new DeviceBindingSource(button)))
                 throw new InvalidOperationException("Could not bind " + action.Name);
         }
 
         internal void Apply(Layout layout)
+        {
+            Apply(layout, null);
+        }
+
+        internal void Apply(Layout layout, KeyboardLayout keys)
         {
             Button[] target = new Button[actions.Length];
             for (int i = 0; i < Layout.Ultimate; i++) target[i] = layout[i];
@@ -140,30 +205,38 @@ namespace BetterController
             // supply both presses, or the normal timed combo can follow the two actions.
             target[Layout.Ultimate] = layout.Special(true);
             target[Layout.Ultimate + 1] = layout.Special(false);
-            ApplyButtons(target);
+            ApplyButtons(target, keys);
         }
 
-        internal void Restore() { ApplyButtons(original); }
+        internal void Restore() { ApplyButtons(original, originalKeys); }
 
-        private void ApplyButtons(Button[] target)
+        private void ApplyButtons(Button[] target, KeyboardLayout keys)
         {
-            DeviceBindingSource[] before = new DeviceBindingSource[actions.Length];
-            for (int i = 0; i < actions.Length; ++i) before[i] = RequiredSource(actions[i]);
-            int index = 0;
+            Button[] before = Array.ConvertAll<PlayerAction, Button>(actions, Control);
+            KeyboardLayout prior = new KeyboardLayout();
+            for (int i = 0; i < keyboard.Length; ++i)
+                if (keyboard[i] != null) prior.Read(i, keyboard[i]);
             try
             {
-                for (; index < actions.Length; ++index)
-                    if (before[index].Control != target[index])
-                        Change(actions[index], before[index], target[index]);
+                ApplyChanges(target, keys);
             }
             catch
             {
-                while (--index >= 0)
-                    if (before[index].Control != target[index])
-                        Change(actions[index], RequiredSource(actions[index]), before[index].Control);
+                ApplyChanges(before, prior);
                 throw;
             }
-            CheckRebinds();
+            if (keys != null) Keys = keys.Copy();
+            foreach (Rebind binding in shared)
+                if (binding != null) binding.Sync();
+        }
+
+        private void ApplyChanges(Button[] buttons, KeyboardLayout keys)
+        {
+            for (int i = 0; i < actions.Length; ++i)
+                if (Control(actions[i]) != buttons[i]) Change(actions[i], buttons[i]);
+            if (keys == null) return;
+            for (int i = 0; i < keyboard.Length; ++i)
+                if (keyboard[i] != null && !keys.Matches(i, keyboard[i])) SetKeys(keyboard[i], keys[i]);
         }
     }
 }

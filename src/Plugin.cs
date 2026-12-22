@@ -32,6 +32,7 @@ namespace BetterController
     public sealed partial class Editor : MonoBehaviour
     {
         private const string Pref = "BetterController.v1";
+        private const string KeyPref = "BetterController.Keyboard.v1";
         private static readonly FieldInfo PausePanel = typeof(GameState_Main).GetField(
             "m_inGameMenuController", BindingFlags.NonPublic | BindingFlags.Instance);
         private Bindings bindings;
@@ -39,12 +40,14 @@ namespace BetterController
         private float promptRetryAt;
         private readonly EnemyLock enemyLock = new EnemyLock();
         private Layout saved, draft;
+        private KeyboardLayout draftKeys;
         private GameState state;
         private MainMenuPanel mainPanel;
         private PanelController pause;
         private bool available, opened, closing, wasEnabled;
         private bool navigation, mouse, cursorVisible;
         private CursorLockMode lockMode;
+        private IMECompositionMode previousIME;
         private EventSystem events;
         private InControlInputModule module;
         private float holdStart = -1, retryAt, refreshAt;
@@ -116,7 +119,7 @@ namespace BetterController
                     enemyLock.Release();
                     return;
                 }
-                enemyLock.Tick(bindings.Input, saved);
+                enemyLock.Tick(bindings.Input, saved, bindings.Keys);
             }
             catch (Exception e)
             {
@@ -166,7 +169,7 @@ namespace BetterController
                 bindings = null;
                 if (input == null) return;
                 Bindings next = new Bindings(input);
-                next.Apply(saved);
+                next.Apply(saved, KeyboardLayout.Decode(PlayerPrefs.GetString(KeyPref, "")));
                 bindings = next;
                 Debug.Log("[Better Controller] Player bindings ready.");
             }
@@ -181,12 +184,12 @@ namespace BetterController
                 refreshAt = 0;
                 holdStart = -1;
             }
+            bindings.CheckRebinds();
             if (Time.realtimeSinceStartup >= refreshAt)
             {
                 refreshAt = Time.realtimeSinceStartup + 1;
                 bindings.Refresh(saved);
             }
-            bindings.CheckRebinds();
             UpdatePrompts(app);
             available = CanEdit(state);
             if (!available)
@@ -227,6 +230,8 @@ namespace BetterController
         {
             enemyLock.Release();
             draft = saved.Copy();
+            draftKeys = bindings.Keys.Copy();
+            page = Page.Controller;
             selected = 0;
             mode = Mode.Browse;
             status = null;
@@ -234,6 +239,8 @@ namespace BetterController
             wasEnabled = bindings.Input.Enabled;
             cursorVisible = Cursor.visible;
             lockMode = Cursor.lockState;
+            previousIME = Input.imeCompositionMode;
+            Input.imeCompositionMode = IMECompositionMode.Off;
             events = EventSystem.current;
             if (events != null)
             {
@@ -260,15 +267,18 @@ namespace BetterController
             module = null;
             Cursor.lockState = lockMode;
             Cursor.visible = cursorVisible;
+            Input.imeCompositionMode = previousIME;
             if (bindings != null) bindings.SetEnabled(wasEnabled);
         }
 
         private void Save()
         {
+            KeyboardLayout previousKeys = bindings.Keys;
             try
             {
-                bindings.Apply(draft);
+                bindings.Apply(draft, draftKeys);
                 PlayerPrefs.SetString(Pref, draft.Encode());
+                PlayerPrefs.SetString(KeyPref, draftKeys.Encode());
                 PlayerPrefs.Save();
                 saved = draft;
                 closing = true;
@@ -277,8 +287,9 @@ namespace BetterController
             {
                 Debug.LogException(e);
                 Notify("Save failed. Your previous bindings are still active.");
-                bindings.Apply(saved);
+                bindings.Apply(saved, previousKeys);
                 PlayerPrefs.SetString(Pref, saved.Encode());
+                PlayerPrefs.SetString(KeyPref, previousKeys.Encode());
             }
         }
 
