@@ -1,0 +1,100 @@
+using System;
+
+namespace HoldToSprint
+{
+    // The game already lerps MovementSpeedModifier towards its sprint multiplier.
+    // Supply one final multiplier, never multiply the result of the previous frame.
+    internal sealed class Sprint
+    {
+        private float held, ramp;
+        internal float Weight { get { return ramp * ramp * (3 - 2 * ramp); } }
+        internal float Phase { get; private set; }
+        internal float Bank { get; private set; }
+
+        internal void Reset()
+        {
+            held = ramp = Phase = Bank = 0;
+        }
+
+        internal float Step(Settings s, float dt, bool dodge, bool canRun, float inputSquared,
+                            float distance, float yawDelta)
+        {
+            // Count time during the initial dodge, but never replace its animation.
+            held = dodge ? Math.Min(1, held + dt) : 0;
+            if (!canRun || inputSquared < s.StickThreshold * s.StickThreshold || dt <= 0)
+            {
+                ramp = Phase = Bank = 0;
+                return 1;
+            }
+            if (held >= s.HoldSeconds) ramp = Math.Min(1, ramp + dt / s.Acceleration);
+            else ramp = Math.Max(0, ramp - dt / s.Release);
+
+            if (ramp == 0)
+            {
+                Phase = Bank = 0;
+                return 1;
+            }
+            // Travel drives cadence so easing in, turning and analog input affect the stride.
+            float cycles = Math.Min(distance / s.StrideLength, dt * 3.4f);
+            Phase = (Phase + cycles) % 1;
+            float turn = Math.Max(-1, Math.Min(1, yawDelta / (360 * dt)));
+            Bank += (turn - Bank) * (float)(1 - Math.Exp(-12 * dt));
+            return 1 + (s.SpeedMultiplier - 1) * Weight;
+        }
+    }
+
+    internal sealed class Track
+    {
+        private readonly float[] keys;
+        internal Track(float[] keys) { this.keys = keys; }
+
+        // Periodic Catmull-Rom spline. The last key flows into the first.
+        internal float Sample(float phase)
+        {
+            float frame = phase * 16;
+            int i = (int)Math.Floor(frame);
+            float t = frame - i;
+            float a = keys[(i + 15) & 15], b = keys[i & 15];
+            float c = keys[(i + 1) & 15], d = keys[(i + 2) & 15];
+            return b + .5f * t * (c - a + t * (2*a - 5*b + 4*c - d + t * (3*(b-c) + d-a)));
+        }
+    }
+
+    internal struct LegPose
+    {
+        internal float Thigh, Calf, Foot, Arm;
+
+        // Angles are relative to vertical, positive forward. Solve both links to
+        // reach the authored ankle path without scaling bones or moving the collider.
+        internal static LegPose Sample(Settings s, float phase, float hip, float upper, float lower)
+        {
+            float length = upper + lower;
+            float forward = s.FootTravel.Sample(phase) * length;
+            float lift = Math.Max(0, s.FootLift.Sample(phase));
+            float down = (hip - lift) * length;
+            double reach = Math.Sqrt(forward * forward + down * down);
+            reach = Math.Max(Math.Abs(upper - lower) + .001, Math.Min(length * .998, reach));
+            double line = Math.Atan2(forward, down);
+            double thigh = line + Angle(upper, reach, lower);
+            double calf = line - Angle(lower, reach, upper);
+            LegPose pose;
+            pose.Thigh = (float)(thigh * 180 / Math.PI);
+            pose.Calf = (float)(calf * 180 / Math.PI);
+            pose.Foot = s.FootPitch.Sample(phase);
+            pose.Arm = Math.Max(-1, Math.Min(1, s.ArmDrive.Sample(phase)));
+            return pose;
+        }
+
+        private static double Angle(double a, double b, double opposite)
+        {
+            double cosine = (a*a + b*b - opposite*opposite) / (2*a*b);
+            return Math.Acos(Math.Max(-1, Math.Min(1, cosine)));
+        }
+
+        internal static float HipHeight(Settings s, float phase)
+        {
+            // Lowest just after each strike. The other leg lands half a cycle later.
+            return .92f - .063f * s.HipBounce * (float)Math.Cos((phase - .065) * 4 * Math.PI);
+        }
+    }
+}

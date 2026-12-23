@@ -1,0 +1,152 @@
+using System;
+using System.IO;
+using System.Reflection;
+using HoldToSprint;
+using InControl;
+
+internal static class SprintTests
+{
+    private static void Check(bool condition, string message)
+    {
+        if (!condition) throw new Exception("Failed " + message);
+    }
+
+    private static void Near(float actual, float expected, string message)
+    {
+        Check(Math.Abs(actual - expected) < .0001f, message + " (" + actual + ", expected " + expected + ")");
+    }
+
+    private static void Input(Settings s)
+    {
+        // Populate InControl's post-update state without polling hardware in the headless host.
+        var input = new PlayerInput();
+        input.Dodge.ClearBindings();
+        input.Dodge.AddBinding(new KeyBindingSource(Key.K));
+        input.Dodge.AddBinding(new DeviceBindingSource(InputControlType.Action2));
+        var down = new InputControlState();
+        down.Set(true);
+        const BindingFlags fields = BindingFlags.NonPublic | BindingFlags.Instance;
+        var current = typeof(InputControlBase).GetField("thisState", fields);
+        var last = typeof(InputControlBase).GetField("lastState", fields);
+        var pad = new InputDevice("Sprint test");
+        current.SetValue(pad.AddControl(InputControlType.Action2, "Changed Dodge"), down);
+        Check(input.Dodge.Bindings[1].GetValue(pad) > 0, "remapped gamepad binding");
+        current.SetValue(input.Dodge, down);
+        var sprint = new Sprint();
+        Check(input.Dodge.WasPressed && input.Dodge.IsPressed, "normal dodge press");
+        Near(sprint.Step(s, .03f, input.Dodge.IsPressed, true, 1, .3f, 0), 1, "press");
+        Check(input.Dodge.WasPressed, "press remains for the game");
+        last.SetValue(input.Dodge, down);
+        Check(!input.Dodge.WasPressed && input.Dodge.IsPressed, "held, no second dodge");
+        for (int i = 0; i < 55; i++)
+            Near(sprint.Step(s, .02f, input.Dodge.IsPressed, false, 1, .3f, 0), 1, "during dodge");
+        sprint.Step(s, .02f, true, true, 1, .3f, 0);
+        Check(sprint.Weight > 0, "flow out of dodge");
+        Check(input.Dodge.Bindings.Count == 2, "unchanged bindings");
+        Console.WriteLine("Remapped InControl action and dodge transition passed.");
+    }
+
+    private static void Motion(Settings s)
+    {
+        foreach (int fps in new int[] { 30, 60, 144 })
+        {
+            var sprint = new Sprint();
+            float dt = 1f / fps;
+            for (int i = 0; i < (int)(s.HoldSeconds * .7f * fps); i++)
+                Near(sprint.Step(s, dt, true, true, 1, 10 * dt, 0), 1, "short tap");
+            Near(sprint.Step(s, dt, false, true, 1, 10 * dt, 0), 1, "tap release");
+            float speed = 1;
+            for (int i = 0; i < 3 * fps; i++)
+            {
+                float next = sprint.Step(s, dt, true, true, 1, 15 * dt, 180 * dt);
+                Check(next >= speed && next <= s.SpeedMultiplier + .00001f, "acceleration bounds");
+                speed = next;
+            }
+            Near(speed, s.SpeedMultiplier, "top speed");
+            Near(sprint.Bank, .5f, "turn lean");
+            float phase = sprint.Phase;
+            sprint.Step(s, dt, true, true, 1, 0, 0);
+            Near(sprint.Phase, phase, "blocked against wall");
+            for (int i = 0; i < fps; i++)
+            {
+                float next = sprint.Step(s, dt, false, true, 1, 10 * dt, 0);
+                Check(next <= speed && next >= 1, "release bounds");
+                speed = next;
+            }
+            Near(speed, 1, "release");
+            for (int i = 0; i < 2 * fps; i++)
+                Near(sprint.Step(s, dt, true, true, .001f, 0, 0), 1, "stick drift");
+            for (int i = 0; i < fps; i++) sprint.Step(s, dt, true, true, 1, 15 * dt, 0);
+            Near(sprint.Step(s, dt, true, false, 1, .1f, 0), 1, "action / airborne");
+            Near(sprint.Weight, 0, "pose interrupted");
+            sprint.Reset();
+            Near(sprint.Step(s, dt, true, true, 1, .1f, 0), 1, "fresh hold after player change");
+        }
+        Console.WriteLine("Tap, hold, speed, steering, release and interruption passed at 30, 60 and 144 fps.");
+    }
+
+    private static void Cycle(Settings s)
+    {
+        foreach (Track track in new Track[] { s.FootTravel, s.FootLift, s.FootPitch, s.ArmDrive })
+        {
+            Near(track.Sample(0), track.Sample(1), "loop seam");
+            Near(track.Sample(.25f), track.Sample(1.25f), "phase wrap");
+        }
+        foreach (float ratio in new float[] { .40f, .46f, .5f, .53f })
+        {
+            for (int i = 0; i < 1024; i++)
+            {
+                float phase = i / 1024f;
+                float hip = LegPose.HipHeight(s, phase);
+                var pose = LegPose.Sample(s, phase, hip, ratio, 1 - ratio);
+                Check(pose.Thigh >= pose.Calf && pose.Thigh - pose.Calf < 180, "finite forward knee");
+                double thigh = pose.Thigh * Math.PI / 180, calf = pose.Calf * Math.PI / 180;
+                double fwd = ratio * Math.Sin(thigh) + (1 - ratio) * Math.Sin(calf);
+                double down = ratio * Math.Cos(thigh) + (1 - ratio) * Math.Cos(calf);
+                double travel = s.FootTravel.Sample(phase);
+                double drop = hip - Math.Max(0, s.FootLift.Sample(phase));
+                if (travel * travel + drop * drop < .995 && travel * travel + drop * drop > .05)
+                {
+                    Near((float)fwd, (float)travel, "ankle reach");
+                    Near((float)down, (float)drop, "ankle height");
+                }
+            }
+        }
+        Console.WriteLine("Loop continuity and 4096 two-bone leg poses passed.");
+    }
+
+    private static void Config()
+    {
+        var asm = typeof(HoldToSprintPlugin).Assembly;
+        Check(typeof(HoldToSprintPlugin).GetMethod("Start").IsStatic &&
+              typeof(HoldToSprintPlugin).GetMethod("Stop").IsStatic, "plugin entry points");
+        string text = File.ReadAllText(Path.Combine(Path.GetDirectoryName(asm.Location), "HoldToSprint.ini"));
+        Settings s = new Settings(text);
+        Near(s.SpeedMultiplier, Settings.Defaults().SpeedMultiplier, "embedded settings");
+        foreach (string invalid in new string[] { "NaN", "-1", "Infinity", "9", "nope" })
+        {
+            try { new Settings(System.Text.RegularExpressions.Regex.Replace(text, @"(?im)^\s*SpeedMultiplier\s*=", "SpeedMultiplier = " + invalid + " #")); }
+            catch (FormatException) { continue; }
+            throw new Exception("Accepted invalid speed " + invalid);
+        }
+        try { new Settings(text + "\nLean = 30"); throw new Exception("Accepted duplicate"); }
+        catch (FormatException) { }
+        try { new Settings(System.Text.RegularExpressions.Regex.Replace(text, "(?i)FootLift", "Typo")); throw new Exception("Accepted missing track"); }
+        catch (FormatException) { }
+        Console.WriteLine("GVK entry points and settings validation passed.");
+    }
+
+    public static int Main()
+    {
+        try
+        {
+            Settings s = Settings.Defaults();
+            Config();
+            Input(s);
+            Motion(s);
+            Cycle(s);
+            return 0;
+        }
+        catch (Exception e) { Console.Error.WriteLine(e); return 1; }
+    }
+}

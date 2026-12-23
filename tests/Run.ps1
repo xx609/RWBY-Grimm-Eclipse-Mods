@@ -1,0 +1,57 @@
+param([string]$Managed, [string]$Build, [string]$Compiler, [string]$Plugin, [string[]]$References)
+$ErrorActionPreference = 'Stop'
+$mono = Join-Path (Split-Path $Managed) 'Mono'
+$hostExe = Join-Path $Build 'MonoTestHost.exe'
+$tests = Join-Path $Build 'SprintTests.exe'
+& "$env:SystemRoot\Microsoft.NET\Framework\v4.0.30319\csc.exe" /nologo /platform:x86 "/out:$hostExe" "$PSScriptRoot\MonoTestHost.cs"
+if ($LASTEXITCODE -ne 0) { throw 'Test host compilation failed.' }
+& dotnet $Compiler /nologo /noconfig /nostdlib+ /langversion:3 @References "/reference:$Plugin" "/out:$tests" "$PSScriptRoot\SprintTests.cs"
+if ($LASTEXITCODE -ne 0) { throw 'Test compilation failed.' }
+& $hostExe $mono $Managed (Split-Path $Plugin) $tests
+if ($LASTEXITCODE -ne 0) { throw "Mono tests failed ($LASTEXITCODE)." }
+
+# Exercise the installer only in a disposable folder. No other installed
+# commands or plugin code are executed.
+$mock = Join-Path $Build 'install-test'
+$data = Join-Path $mock 'rwby-ge_Data'
+$plugins = Join-Path $data 'Plugins'
+$tempManaged = Join-Path $data 'Managed'
+New-Item -ItemType Directory -Path $plugins,$tempManaged -Force | Out-Null
+$assembly = Join-Path $tempManaged 'Assembly-CSharp.dll'
+Copy-Item -LiteralPath (Join-Path $Managed 'Assembly-CSharp.dll'), (Join-Path $Managed 'gvkModAPI.dll') -Destination $tempManaged -Force
+$initialHash = (Get-FileHash -LiteralPath $assembly).Hash
+$commands = Join-Path $data 'StartUpCommands.txt'
+$before = @('/loadPlugin BetterControllerPlugin.dll', '/record MiXeD argument')
+[IO.File]::WriteAllLines($commands, [string[]]$before)
+$project = Split-Path $PSScriptRoot
+Add-Type -Path (Join-Path $project 'editor\Installer.cs')
+[HoldToSprint.Installer]::Apply($project, $mock, $false)
+[HoldToSprint.Installer]::Apply($project, $mock, $false)
+$expected = $before + '/loadPlugin HoldToSprintPlugin.dll'
+if (([IO.File]::ReadAllLines($commands) -join '|') -cne ($expected -join '|')) { throw 'Startup command install failed.' }
+if ([IO.File]::ReadAllText((Join-Path $plugins 'HoldToSprint.project')) -cne (Join-Path $project 'HoldToSprint.ini')) {
+    throw 'The project settings file was not linked.'
+}
+if ($initialHash -ne (Get-FileHash -LiteralPath $assembly).Hash) { throw 'Unexpected change to game assembly.' }
+
+# The known local GVK build tries to draw a startup banner and a plugin
+# menu. Skip those two native UI calls only in the headless test copy.
+if ($initialHash -eq '8C8B8D9D7A784954D7E8B92EF1D3F6F621CFC92B45BEC1B7C259AD373CB5E1CD') {
+    $headless = [IO.File]::ReadAllBytes($assembly)
+    Clear-InvalidParameterNames $headless
+    if ($headless[0xC4680] -ne 0x72 -or $headless[0x1019CB] -ne 0x73) { throw 'Unexpected GVK UI instructions.' }
+    $headless[0xC4680] = 0x2A
+    $headless[0x1019CB] = 0x2A
+    [IO.File]::WriteAllBytes($assembly, $headless)
+    $probe = Join-Path $data 'StartupProbe.exe'
+    & dotnet $Compiler /nologo /noconfig /nostdlib+ /langversion:3 @References "/out:$probe" "$PSScriptRoot\StartupProbe.cs"
+    if ($LASTEXITCODE -ne 0) { throw 'Startup probe compilation failed.' }
+    & $hostExe $mono $tempManaged $Managed $probe
+    if ($LASTEXITCODE -ne 0) { throw "GVK startup test failed ($LASTEXITCODE)." }
+} else { Write-Warning 'Skipping the startup probe for a different GVK build.' }
+
+[HoldToSprint.Installer]::Apply($project, $mock, $true)
+if (([IO.File]::ReadAllLines($commands) -join '|') -cne ($before -join '|') -or (Test-Path (Join-Path $plugins 'HoldToSprintPlugin.dll'))) {
+    throw 'Uninstall did not restore the previous setup.'
+}
+Write-Host 'Project link, repeat installation, command preservation and uninstall passed.'

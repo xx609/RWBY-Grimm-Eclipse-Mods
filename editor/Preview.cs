@@ -1,0 +1,191 @@
+using System;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Windows.Forms;
+
+namespace HoldToSprint
+{
+    // Side profile of a neutral rig. The player and the editor compile the same
+    // spline sampler, hip curve and two-link leg solver from src/Sprint.cs.
+    internal sealed class Stage : Panel
+    {
+        internal Settings Pose;
+        internal float Phase;
+        private static readonly Color Light = Color.FromArgb(236, 240, 245);
+        private static readonly Color Distant = Color.FromArgb(103, 126, 154);
+        internal static readonly Color Accent = Color.FromArgb(250, 97, 73);
+        private const float Rad = (float)Math.PI / 180;
+
+        internal Stage()
+        {
+            DoubleBuffered = true;
+            BackColor = Color.FromArgb(23, 32, 46);
+        }
+
+        // Zero degrees points down, positive angles swing towards the right.
+        private static PointF End(PointF start, float angle, float length)
+        {
+            return new PointF(start.X + length * (float)Math.Sin(angle * Rad),
+                              start.Y + length * (float)Math.Cos(angle * Rad));
+        }
+
+        private static void Link(Graphics g, PointF a, PointF b, float size, Color color)
+        {
+            using (Pen p = new Pen(color, size))
+            {
+                p.StartCap = p.EndCap = LineCap.Round;
+                g.DrawLine(p, a, b);
+            }
+        }
+
+        private static void Disk(Graphics g, PointF at, float radius, Color color)
+        {
+            using (Brush brush = new SolidBrush(color))
+                g.FillEllipse(brush, at.X - radius, at.Y - radius, radius * 2, radius * 2);
+        }
+
+        private void Leg(Graphics g, PointF hip, LegPose p, float scale, Color color)
+        {
+            PointF knee = End(hip, p.Thigh, scale * .46f);
+            PointF ankle = End(knee, p.Calf, scale * .54f);
+            PointF heel = End(ankle, -p.Foot, scale * .105f);
+            PointF toe = End(heel, 90 - p.Foot, scale * .16f);
+            Link(g, hip, knee, 19, color);
+            Link(g, knee, ankle, 13, color);
+            Link(g, ankle, heel, 12, color);
+            Link(g, heel, toe, 12, color);
+            Disk(g, knee, 4, BackColor);
+        }
+
+        private void Arm(Graphics g, PointF shoulder, LegPose p, float scale, Color color)
+        {
+            float angle = Pose.ArmSwing * p.Arm - Pose.ArmTrail;
+            float bend = 34 + 22 * p.Arm;
+            // Approximate the ordinary run when blending out the custom arm tracks.
+            angle = angle * Pose.ArmWeight + (p.Arm * 44 - 8) * (1 - Pose.ArmWeight);
+            bend = bend * Pose.ArmWeight + 75 * (1 - Pose.ArmWeight);
+            PointF elbow = End(shoulder, angle, .3f * scale);
+            PointF wrist = End(elbow, angle + bend, .3f * scale);
+            Link(g, shoulder, elbow, 14, color);
+            Link(g, elbow, wrist, 11, color);
+            Disk(g, wrist, 7, color);
+            Disk(g, elbow, 3, BackColor);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            if (Pose == null) return;
+            Graphics g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            float scale = Height * .37f;
+            float floor = Height - 38;
+            float x = Width * .45f;
+            using (var line = new Pen(Color.FromArgb(42, 55, 73)))
+            {
+                for (float y = floor; y > 30; y -= scale * .33f) g.DrawLine(line, 0, y, Width, y);
+                g.DrawLine(line, x, 30, x, floor);
+            }
+            using (var tick = new Pen(Color.FromArgb(71, 91, 118), 2))
+            {
+                float period = Pose.StrideLength * scale / .82f / 16;
+                for (float k = -(Phase * 16 % 1) * period; k < Width; k += period)
+                    g.DrawLine(tick, k, floor + 1, k - 7, floor + 7);
+            }
+            using (var shadow = new SolidBrush(Color.FromArgb(118, 10, 15, 22)))
+                g.FillEllipse(shadow, x - 93, floor - 3, 186, 7);
+            float h = LegPose.HipHeight(Pose, Phase);
+            float lean = Pose.Lean + (.92f - h) * 24;
+            LegPose l = LegPose.Sample(Pose, Phase, h, .46f, .54f);
+            LegPose r = LegPose.Sample(Pose, Phase + .5f, h, .46f, .54f);
+            float twist = (l.Arm - r.Arm) * Pose.Twist * .5f;
+            PointF hip = new PointF(x, floor - scale * (h + .15f));
+            PointF chest = End(End(hip, 180 - .72f * lean, .31f * scale), 180 - lean, .29f * scale);
+            PointF neck = End(chest, 180 - lean * .62f, scale * .12f);
+            PointF head = End(neck, 180 - lean * .22f, scale * .13f);
+            float offset = (float)Math.Sin(twist * Rad) * scale * .16f;
+            Leg(g, hip, r, scale, Distant);
+            Arm(g, new PointF(chest.X - offset, chest.Y), r, scale, Distant);
+            Link(g, hip, chest, 31, Light);
+            Link(g, chest, neck, 15, Light);
+            Link(g, neck, head, 12, Light);
+            Disk(g, head, scale * .15f, Light);
+            Link(g, new PointF(head.X + 4, head.Y - 2), new PointF(head.X + scale * .145f, head.Y), 5, BackColor);
+            Leg(g, hip, l, scale, Light);
+            Disk(g, hip, 7, BackColor);
+            Disk(g, hip, 4, Accent);
+            Arm(g, new PointF(chest.X + offset, chest.Y), l, scale, Accent);
+            using (var brush = new SolidBrush(Color.FromArgb(164, 186, 211)))
+            {
+                g.DrawString("SIDE VIEW    /    FULL SPRINT", Font, brush, 14, 11);
+                g.DrawString(string.Format("{0:0.00} cycles/s", Math.Min(3.4, 10 * Pose.SpeedMultiplier / Pose.StrideLength)),
+                    Font, brush, Width - 103, 11);
+                g.DrawString("Left side", Font, brush, 34, Height - 24);
+                g.DrawString("Right side", Font, brush, 126, Height - 24);
+            }
+            Disk(g, new PointF(22, Height - 15), 4, Accent);
+            Disk(g, new PointF(114, Height - 15), 4, Distant);
+        }
+    }
+
+    internal sealed class CurvePlot : Panel
+    {
+        internal Track Curve;
+        internal float Min, Max, Phase;
+        internal Action<int, float> Edit;
+        private int drag = -1;
+        private const int MarginX = 24;
+        private float Step { get { return (Width - 2 * MarginX) / 16f; } }
+        private float Y(float n) { return 13 + (Max - n) * (Height - 36) / (Max - Min); }
+
+        internal CurvePlot()
+        {
+            DoubleBuffered = true;
+            BackColor = Color.White;
+            Cursor = Cursors.Hand;
+        }
+
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            if (e.Button != MouseButtons.Left) return;
+            drag = Math.Max(0, Math.Min(15, (int)Math.Round((e.X - MarginX) / Step)));
+            Capture = true;
+            OnMouseMove(e);
+        }
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            if (drag < 0) return;
+            float value = Max - (e.Y - 13f) * (Max - Min) / (Height - 36);
+            Edit(drag, Math.Max(Min, Math.Min(Max, value)));
+        }
+
+        protected override void OnMouseCaptureChanged(EventArgs e) { drag = -1; }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            if (Curve == null) return;
+            Graphics g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            for (int k = 0; k <= 16; k++)
+            {
+                float x = MarginX + Step * k;
+                g.DrawLine(k % 4 == 0 ? Pens.LightGray : Pens.WhiteSmoke, x, 12, x, Height - 22);
+                if (k < 16) g.DrawString((k + 1).ToString(), Font, Brushes.SlateGray, x - (k < 9 ? 5 : 9), Height - 20);
+            }
+            g.DrawLine(Pens.LightGray, MarginX, Y(0), Width - MarginX, Y(0));
+            float playhead = MarginX + Step * Phase * 16;
+            using (var pen = new Pen(Stage.Accent, 2)) g.DrawLine(pen, playhead, 6, playhead, Height - 22);
+            var points = new PointF[257];
+            for (int i = 0; i < points.Length; i++)
+                points[i] = new PointF(MarginX + Step * i / 16, Y(Curve.Sample(i / 256f)));
+            using (var pen = new Pen(Color.FromArgb(35, 78, 119), 2)) g.DrawLines(pen, points);
+            for (int i = 0; i < 16; i++)
+            {
+                PointF p = points[i * 16];
+                g.FillEllipse(Brushes.White, p.X - 5, p.Y - 5, 10, 10);
+                using (var pen = new Pen(i == drag ? Stage.Accent : Color.FromArgb(35, 78, 119), 2))
+                    g.DrawEllipse(pen, p.X - 5, p.Y - 5, 10, 10);
+            }
+        }
+    }
+}

@@ -1,0 +1,383 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.Globalization;
+using System.IO;
+using System.Text.RegularExpressions;
+using System.Windows.Forms;
+
+namespace HoldToSprint
+{
+    internal sealed class Editor : Form
+    {
+        private readonly Stage stage = new Stage();
+        private readonly CurvePlot plot = new CurvePlot();
+        private readonly Button[] tracks = new Button[4];
+        private readonly Button rate;
+        private int trackIndex, rateIndex = 1;
+        private readonly TrackBar timeline = new TrackBar();
+        private readonly Dictionary<string, NumericUpDown> fields = new Dictionary<string, NumericUpDown>();
+        private readonly Button play;
+        private readonly Label status, key;
+        private readonly Timer timer = new Timer();
+        private readonly Stopwatch watch = Stopwatch.StartNew();
+        private static readonly string[] Names = { "FootTravel", "FootLift", "FootPitch", "ArmDrive" };
+        private static readonly Color Ink = Color.FromArgb(23, 32, 46);
+        private readonly string path;
+        private bool loading, running = true;
+        private string fileText, draft;
+
+        private T Place<T>(T control, int x, int y, int width, int height) where T : Control
+        {
+            control.SetBounds(x, y, width, height);
+            Controls.Add(control);
+            return control;
+        }
+
+        private Label Caption(string text, int x, int y, int width, int size, bool bold)
+        {
+            var label = new Label { Text = text, Font = new Font("Segoe UI", size,
+                bold ? FontStyle.Bold : FontStyle.Regular, GraphicsUnit.Pixel), ForeColor = Ink };
+            return Place(label, x, y, width, size + 10);
+        }
+
+        private Button Command(string text, int x, int y, int width, bool primary, Action action)
+        {
+            var b = new Button { Text = text, FlatStyle = FlatStyle.Flat, BackColor = primary ? Ink : Color.White,
+                ForeColor = primary ? Color.White : Ink, Cursor = Cursors.Hand };
+            b.FlatAppearance.BorderColor = primary ? Ink : Color.LightGray;
+            b.Click += delegate { action(); };
+            return Place(b, x, y, width, 32);
+        }
+
+        private void Parameter(string name, string title, int y, decimal min, decimal max, int precision)
+        {
+            Caption(title, 566, y + 3, 143, 13, false);
+            int scale = precision == 0 ? 1 : 100;
+            var slider = new TrackBar { AutoSize = false, TickStyle = TickStyle.None, Minimum = (int)(min * scale),
+                Maximum = (int)(max * scale), SmallChange = 1, LargeChange = Math.Max(1, (int)((max - min) * scale / 10)) };
+            Place(slider, 708, y, 152, 29);
+            var number = new NumericUpDown { DecimalPlaces = precision, Minimum = min, Maximum = max, Increment = 1m / scale };
+            fields.Add(name, Place(number, 866, y, 76, 25));
+            slider.Scroll += delegate { number.Value = (decimal)slider.Value / scale; };
+            number.ValueChanged += delegate
+            {
+                slider.Value = (int)Math.Round(number.Value * scale);
+                if (!loading) Change(name, number.Value.ToString(CultureInfo.InvariantCulture));
+            };
+            slider.Value = (int)(number.Value * scale);
+        }
+
+        internal Editor(string config)
+        {
+            path = config;
+            Text = "Hold to Sprint";
+            Font = new Font("Segoe UI", 13, GraphicsUnit.Pixel);
+            BackColor = Color.FromArgb(243, 245, 248);
+            AutoScaleMode = AutoScaleMode.None;
+            FormBorderStyle = FormBorderStyle.FixedSingle;
+            MaximizeBox = false;
+            StartPosition = FormStartPosition.CenterScreen;
+            AutoScroll = true;
+            ClientSize = new Size(964, 682);
+            Caption("Sprint editor", 17, 12, 242, 24, true);
+            status = Caption("HoldToSprint.ini", 194, 22, 223, 13, false);
+            Command("Game setup", 425, 14, 115, false, Setup);
+            Command("Defaults", 565, 14, 96, false, delegate
+            {
+                using (StreamReader reader = new StreamReader(typeof(Editor).Assembly.GetManifestResourceStream("HoldToSprint.ini")))
+                    LoadText(reader.ReadToEnd());
+                status.Text = "Defaults loaded. Save to apply.";
+            });
+            Command("Reload file", 671, 14, 104, false, Reload);
+            Command("Save to project", 786, 14, 156, true, Save);
+            Place(stage, 20, 64, 520, 330);
+            play = Command("Pause", 20, 404, 86, false, delegate { Playback(!running); });
+            timeline.Minimum = 0;
+            timeline.Maximum = 1599;
+            timeline.TickStyle = TickStyle.None;
+            timeline.AutoSize = false;
+            timeline.Scroll += delegate { Playback(false); Seek(timeline.Value / 1600f); };
+            Place(timeline, 112, 407, 328, 29);
+            rate = Command("Speed 0.5x", 448, 404, 92, false, delegate
+            {
+                rateIndex = (rateIndex + 1) % 3;
+                rate.Text = new string[] { "Speed 0.25x", "Speed 0.5x", "Speed 1x" }[rateIndex];
+            });
+            Caption("Stride keys", 17, 445, 117, 17, true);
+            key = Caption("Drag a point up or down", 145, 449, 385, 13, false);
+            string[] labels = { "Foot travel", "Foot lift", "Toe pitch", "Arm drive" };
+            for (int i = 0; i < tracks.Length; i++)
+            {
+                int index = i;
+                tracks[i] = Command(labels[i], 20 + i * 131, 475, 127, false, delegate
+                {
+                    trackIndex = index;
+                    ShowTrack();
+                    key.Text = "Drag a point up or down";
+                });
+            }
+            Place(plot, 20, 511, 520, 148);
+            plot.Edit = ChangeKey;
+
+            Caption("Movement", 564, 62, 370, 17, true);
+            Parameter("HoldSeconds", "Hold delay (s)", 99, .05m, 1, 2);
+            Parameter("SpeedMultiplier", "Run speed (x)", 138, 1, 2.5m, 2);
+            Parameter("Acceleration", "Accelerate (s)", 177, .04m, 1, 2);
+            Parameter("Release", "Ease out (s)", 216, .04m, .5m, 2);
+            Parameter("StickThreshold", "Stick threshold", 255, .1m, 1, 2);
+            Caption("Animation", 564, 300, 370, 17, true);
+            Parameter("StrideLength", "Stride length", 337, 3, 10, 2);
+            Parameter("Lean", "Forward lean (deg)", 376, 5, 50, 0);
+            Parameter("TurnLean", "Turn lean (deg)", 415, 0, 25, 0);
+            Parameter("ArmTrail", "Arm trail (deg)", 454, 0, 50, 0);
+            Parameter("ArmSwing", "Arm swing (deg)", 493, 0, 60, 0);
+            Parameter("ArmWeight", "Arm weight", 532, 0, 1, 2);
+            Parameter("HipBounce", "Hip bounce (x)", 571, 0, 1.5m, 2);
+            Parameter("Twist", "Shoulder twist (deg)", 610, 0, 18, 0);
+
+            Reload();
+            FormClosing += delegate(object sender, FormClosingEventArgs e)
+            {
+                if (draft != fileText && !Discard()) e.Cancel = true;
+            };
+            timer.Interval = 16;
+            timer.Tick += delegate
+            {
+                float dt = Math.Min(.1f, (float)watch.Elapsed.TotalSeconds);
+                watch.Restart();
+                if (running && stage.Pose != null)
+                {
+                    float hz = Math.Min(3.4f, 10 * stage.Pose.SpeedMultiplier / stage.Pose.StrideLength);
+                    Seek((stage.Phase + hz * dt * (1 << rateIndex) / 4) % 1);
+                }
+            };
+            Shown += delegate { watch.Restart(); timer.Start(); };
+            FormClosed += delegate { timer.Dispose(); };
+        }
+
+        private void Setup()
+        {
+            using (var dialog = new Form())
+            {
+                dialog.Text = "Hold to Sprint";
+                dialog.Font = Font;
+                dialog.BackColor = BackColor;
+                dialog.StartPosition = FormStartPosition.CenterParent;
+                dialog.FormBorderStyle = FormBorderStyle.FixedDialog;
+                dialog.ClientSize = new Size(555, 190);
+                dialog.MaximizeBox = dialog.MinimizeBox = false;
+                var folder = new TextBox { Text = Path.Combine(Environment.GetFolderPath(
+                    Environment.SpecialFolder.ProgramFilesX86), @"Steam\steamapps\common\RWBY_GE") };
+                var browse = new Button { Text = "Browse..." };
+                var install = new Button { Text = "Install or update", BackColor = Ink, ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
+                var remove = new Button { Text = "Uninstall" };
+                var title = new Label { Text = "Game folder", ForeColor = Ink };
+                var note = new Label { Text = "Close RWBY before changing plugins. Keep the editor folder in place for live tuning.", ForeColor = Ink };
+                title.SetBounds(18, 16, 510, 20);
+                folder.SetBounds(20, 42, 423, 25);
+                browse.SetBounds(452, 40, 83, 28);
+                note.SetBounds(18, 81, 517, 47);
+                install.SetBounds(389, 137, 146, 34);
+                remove.SetBounds(20, 137, 104, 34);
+                dialog.Controls.AddRange(new Control[] { title, folder, browse, note, install, remove });
+                browse.Click += delegate
+                {
+                    using (var picker = new FolderBrowserDialog())
+                    {
+                        picker.Description = "Select the folder containing rwby-ge.exe";
+                        picker.ShowNewFolderButton = false;
+                        picker.SelectedPath = folder.Text;
+                        if (picker.ShowDialog(dialog) == DialogResult.OK) folder.Text = picker.SelectedPath;
+                    }
+                };
+                Action<bool> apply = delegate(bool uninstall)
+                {
+                    try
+                    {
+                        string result = Installer.Apply(Path.GetDirectoryName(path), folder.Text.Trim(), uninstall);
+                        MessageBox.Show(dialog, result, dialog.Text);
+                        dialog.Close();
+                    }
+                    catch (Exception error) { MessageBox.Show(dialog, error.Message, dialog.Text); }
+                };
+                install.Click += delegate { apply(false); };
+                remove.Click += delegate { apply(true); };
+                dialog.ShowDialog(this);
+            }
+        }
+
+        private bool Discard()
+        {
+            return MessageBox.Show(this, "Discard unsaved sprint changes?", Text, MessageBoxButtons.YesNo) == DialogResult.Yes;
+        }
+
+        private void Playback(bool value)
+        {
+            running = value;
+            play.Text = running ? "Pause" : "Play";
+        }
+
+        private void Seek(float phase)
+        {
+            stage.Phase = plot.Phase = phase;
+            timeline.Value = (int)(phase * 1600);
+            stage.Invalidate();
+            plot.Invalidate();
+        }
+
+        private void ShowTrack()
+        {
+            var s = stage.Pose;
+            for (int i = 0; i < tracks.Length; i++)
+            {
+                tracks[i].BackColor = i == trackIndex ? Ink : Color.White;
+                tracks[i].ForeColor = i == trackIndex ? Color.White : Ink;
+            }
+            switch (trackIndex)
+            {
+                case 0: plot.Curve = s.FootTravel; plot.Min = -1; plot.Max = 1; break;
+                case 1: plot.Curve = s.FootLift; plot.Min = 0; plot.Max = .8f; break;
+                case 2: plot.Curve = s.FootPitch; plot.Min = -30; plot.Max = 85; break;
+                case 3: plot.Curve = s.ArmDrive; plot.Min = -1; plot.Max = 1; break;
+            }
+            plot.Invalidate();
+        }
+
+        private static Match FindValue(string text, string name)
+        {
+            return Regex.Match(text, @"(?im)^[ \t]*" + name + @"[ \t]*=[ \t]*([^#\r\n]+)");
+        }
+
+        private void LoadText(string text)
+        {
+            Settings value = new Settings(text);
+            loading = true;
+            try
+            {
+                foreach (var pair in fields)
+                {
+                    string str = FindValue(text, pair.Key).Groups[1].Value;
+                    pair.Value.Value = decimal.Parse(str, NumberStyles.Float, CultureInfo.InvariantCulture);
+                }
+            }
+            finally { loading = false; }
+            draft = text;
+            stage.Pose = value;
+            ShowTrack();
+            stage.Invalidate();
+        }
+
+        private void Reload()
+        {
+            if (draft != fileText && !Discard()) return;
+            string text;
+            try
+            {
+                text = File.ReadAllText(path);
+                LoadText(text);
+            }
+            catch (Exception error)
+            {
+                if (fileText == null) throw;
+                MessageBox.Show(this, error.Message, "Cannot reload");
+                return;
+            }
+            fileText = text;
+            status.Text = "HoldToSprint.ini";
+        }
+
+        private void Change(string name, string value)
+        {
+            Group part = FindValue(draft, name).Groups[1];
+            string next = draft.Remove(part.Index, part.Value.TrimEnd().Length).Insert(part.Index, value);
+            stage.Pose = new Settings(next);
+            draft = next;
+            status.Text = "Unsaved changes";
+            ShowTrack();
+            stage.Invalidate();
+        }
+
+        private void ChangeKey(int i, float value)
+        {
+            Playback(false);
+            Seek(i / 16f);
+            string name = Names[trackIndex];
+            string[] keys = FindValue(draft, name).Groups[1].Value.Trim().Split(',');
+            keys[i] = value.ToString(trackIndex == 2 ? "0" : "0.00", CultureInfo.InvariantCulture);
+            for (int j = 0; j < keys.Length; j++) keys[j] = keys[j].Trim();
+            key.Text = "Key " + (i + 1) + "   /   " + keys[i];
+            Change(name, string.Join(", ", keys));
+        }
+
+        private void Save()
+        {
+            try
+            {
+                if (File.ReadAllText(path) != fileText)
+                {
+                    MessageBox.Show(this, "The file changed outside the editor. Reload it before saving.", Text);
+                    return;
+                }
+                string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+                File.WriteAllText(temp, draft);
+                File.Replace(temp, path, path + ".bak");
+                fileText = draft;
+                status.Text = "Saved to HoldToSprint.ini";
+            }
+            catch (Exception error) { MessageBox.Show(this, error.Message, "Cannot save"); }
+        }
+
+        [STAThread]
+        private static int Main(string[] args)
+        {
+            Application.EnableVisualStyles();
+            bool test = args.Length == 1 && args[0] == "--test";
+            try
+            {
+                string root = AppDomain.CurrentDomain.BaseDirectory;
+                if (test) root = Path.Combine(root, "build");
+                string config = Path.Combine(root, "HoldToSprint.ini");
+                using (var form = new Editor(config))
+                {
+                    if (!test) { Application.Run(form); return 0; }
+                    // The build supplies a disposable settings copy. Exercise all tracks.
+                    form.Seek(.21f);
+                    IntPtr handle = form.Handle;
+                    foreach (Control control in form.Controls) control.CreateControl();
+                    using (var bitmap = new Bitmap(form.ClientSize.Width, form.ClientSize.Height))
+                    {
+                        using (Graphics g = Graphics.FromImage(bitmap)) g.Clear(form.BackColor);
+                        foreach (Control control in form.Controls)
+                        {
+                            IntPtr id = control.Handle;
+                            foreach (Control child in control.Controls) id = child.Handle;
+                            control.DrawToBitmap(bitmap, control.Bounds);
+                        }
+                        bitmap.Save(Path.Combine(root, "editor-preview.png"));
+                    }
+                    form.fields["Lean"].Value = 27;
+                    for (int i = 0; i < 4; i++)
+                    {
+                        form.trackIndex = i;
+                        form.ShowTrack();
+                        form.ChangeKey(3, 0);
+                    }
+                    form.Save();
+                    var result = new Settings(File.ReadAllText(config));
+                    if (result.Lean != 27 || result.FootLift.Sample(3 / 16f) != 0 || result.ArmDrive.Sample(3 / 16f) != 0)
+                        return 1;
+                }
+                return 0;
+            }
+            catch (Exception error)
+            {
+                if (test) File.WriteAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "build", "editor-test.txt"), error.ToString());
+                else MessageBox.Show(error.Message, "Cannot open HoldToSprint.ini");
+                return 1;
+            }
+        }
+    }
+}
+
