@@ -27,6 +27,60 @@ namespace HoldToSprint
         private readonly string path;
         private bool loading, running = true;
         private string fileText, draft;
+        private readonly List<string> undo = new List<string>();
+        private Control drag;
+        private string dragStart;
+
+        private sealed class NumberBox : NumericUpDown
+        {
+            internal bool CancelTyping()
+            {
+                if (!UserEdit) return false;
+                UserEdit = false;
+                // UpdateEditText leaves an empty field untouched while typing.
+                ChangingText = true;
+                Text = Value.ToString("F" + DecimalPlaces, CultureInfo.CurrentCulture);
+                return true;
+            }
+        }
+
+        protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+        {
+            if (keyData != (Keys.Control | Keys.Z)) return base.ProcessCmdKey(ref msg, keyData);
+            NumberBox box = ActiveControl as NumberBox;
+            if (box != null && box.CancelTyping()) return true;
+            if (drag != null) drag.Capture = false;
+            if (undo.Count == 0) return true;
+            int last = undo.Count - 1;
+            LoadText(undo[last]);
+            undo.RemoveAt(last);
+            status.Text = draft == fileText ? "HoldToSprint.ini" : "Unsaved changes";
+            return true;
+        }
+
+        // Store the exact INI text so undo also restores comments and formatting.
+        private void Remember(string before)
+        {
+            if (before == draft) return;
+            if (undo.Count == 100) undo.RemoveAt(0);
+            undo.Add(before);
+        }
+
+        private void BeginDrag(Control control)
+        {
+            if (!control.Capture || drag != null) return;
+            drag = control;
+            dragStart = draft;
+            drag.MouseCaptureChanged += EndDrag;
+        }
+
+        private void EndDrag(object sender, EventArgs e)
+        {
+            drag.MouseCaptureChanged -= EndDrag;
+            drag = null;
+            Remember(dragStart);
+            dragStart = null;
+        }
 
         private T Place<T>(T control, int x, int y, int width, int height) where T : Control
         {
@@ -58,9 +112,13 @@ namespace HoldToSprint
             var slider = new TrackBar { AutoSize = false, TickStyle = TickStyle.None, Minimum = (int)(min * scale),
                 Maximum = (int)(max * scale), SmallChange = 1, LargeChange = Math.Max(1, (int)((max - min) * scale / 10)) };
             Place(slider, 708, y, 152, 29);
-            var number = new NumericUpDown { DecimalPlaces = precision, Minimum = min, Maximum = max, Increment = 1m / scale };
+            var number = new NumberBox { DecimalPlaces = precision, Minimum = min, Maximum = max, Increment = 1m / scale };
             fields.Add(name, Place(number, 866, y, 76, 25));
-            slider.Scroll += delegate { number.Value = (decimal)slider.Value / scale; };
+            slider.Scroll += delegate
+            {
+                BeginDrag(slider);
+                number.Value = (decimal)slider.Value / scale;
+            };
             number.ValueChanged += delegate
             {
                 slider.Value = (int)Math.Round(number.Value * scale);
@@ -86,8 +144,10 @@ namespace HoldToSprint
             Command("Game setup", 425, 14, 115, false, Setup);
             Command("Defaults", 565, 14, 96, false, delegate
             {
+                string before = draft;
                 using (StreamReader reader = new StreamReader(typeof(Editor).Assembly.GetManifestResourceStream("HoldToSprint.ini")))
                     LoadText(reader.ReadToEnd());
+                Remember(before);
                 status.Text = "Defaults loaded. Save to apply.";
             });
             Command("Reload file", 671, 14, 104, false, Reload);
@@ -265,6 +325,7 @@ namespace HoldToSprint
             finally { loading = false; }
             draft = text;
             stage.Pose = value;
+            key.Text = "Drag a point up or down";
             ShowTrack();
             stage.Invalidate();
         }
@@ -285,6 +346,7 @@ namespace HoldToSprint
                 return;
             }
             fileText = text;
+            undo.Clear();
             status.Text = "HoldToSprint.ini";
         }
 
@@ -292,22 +354,27 @@ namespace HoldToSprint
         {
             Group part = FindValue(draft, name).Groups[1];
             string next = draft.Remove(part.Index, part.Value.TrimEnd().Length).Insert(part.Index, value);
+            if (next == draft) return;
+            string before = draft;
             stage.Pose = new Settings(next);
             draft = next;
-            status.Text = "Unsaved changes";
+            if (drag == null) Remember(before);
+            status.Text = draft == fileText ? "HoldToSprint.ini" : "Unsaved changes";
             ShowTrack();
             stage.Invalidate();
         }
 
         private void ChangeKey(int i, float value)
         {
+            BeginDrag(plot);
             Playback(false);
             Seek(i / 16f);
             string name = Names[trackIndex];
             string[] keys = FindValue(draft, name).Groups[1].Value.Trim().Split(',');
             keys[i] = value.ToString(trackIndex == 2 ? "0" : "0.00", CultureInfo.InvariantCulture);
-            for (int j = 0; j < keys.Length; j++) keys[j] = keys[j].Trim();
             key.Text = "Key " + (i + 1) + "   /   " + keys[i];
+            if (float.Parse(keys[i], CultureInfo.InvariantCulture) == plot.Curve.Sample(i / 16f)) return;
+            for (int j = 0; j < keys.Length; j++) keys[j] = keys[j].Trim();
             Change(name, string.Join(", ", keys));
         }
 
@@ -327,6 +394,27 @@ namespace HoldToSprint
                 status.Text = "Saved to HoldToSprint.ini";
             }
             catch (Exception error) { MessageBox.Show(this, error.Message, "Cannot save"); }
+        }
+
+        private void TestUndo()
+        {
+            Message message = new Message();
+            Action undoKey = delegate { ProcessCmdKey(ref message, Keys.Control | Keys.Z); };
+            string original = draft;
+            decimal lean = fields["Lean"].Value;
+            fields["Lean"].Value = lean == 27 ? 28 : 27;
+            string adjusted = draft;
+            plot.Capture = true;
+            ChangeKey(3, .28f);
+            ChangeKey(3, .41f);
+            plot.Capture = false;
+            undoKey();
+            if (draft != adjusted || plot.Curve != stage.Pose.FootTravel)
+                throw new Exception("Undo must restore the entire keyframe drag.");
+            undoKey();
+            undoKey();
+            if (draft != original || fields["Lean"].Value != lean || stage.Pose.Lean != (float)lean)
+                throw new Exception("Undo must restore the field and preview and stop at the initial state.");
         }
 
         [STAThread]
@@ -357,6 +445,7 @@ namespace HoldToSprint
                         }
                         bitmap.Save(Path.Combine(root, "editor-preview.png"));
                     }
+                    form.TestUndo();
                     form.fields["Lean"].Value = 27;
                     for (int i = 0; i < 4; i++)
                     {
@@ -368,6 +457,13 @@ namespace HoldToSprint
                     var result = new Settings(File.ReadAllText(config));
                     if (result.Lean != 27 || result.FootLift.Sample(3 / 16f) != 0 || result.ArmDrive.Sample(3 / 16f) != 0)
                         return 1;
+                    if (form.undo.Count > 0)
+                    {
+                        Message message = new Message();
+                        form.ProcessCmdKey(ref message, Keys.Control | Keys.Z);
+                        if (form.draft == form.fileText || File.ReadAllText(config) != form.fileText)
+                            throw new Exception("Undo after saving should only change the draft.");
+                    }
                 }
                 return 0;
             }

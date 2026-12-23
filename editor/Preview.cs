@@ -159,7 +159,11 @@ namespace HoldToSprint
             Edit(drag, Math.Max(Min, Math.Min(Max, value)));
         }
 
-        protected override void OnMouseCaptureChanged(EventArgs e) { drag = -1; }
+        protected override void OnMouseCaptureChanged(EventArgs e)
+        {
+            drag = -1;
+            base.OnMouseCaptureChanged(e);
+        }
 
         protected override void OnPaint(PaintEventArgs e)
         {

@@ -79,7 +79,7 @@ if ($Test) {
     Copy-Item -LiteralPath $config -Destination $build -Force
     $result = Start-Process -FilePath $editor -ArgumentList '--test' -WindowStyle Hidden -Wait -PassThru
     if ($result.ExitCode -ne 0) { throw 'Editor test failed. See build\editor-test.txt for errors.' }
-    Write-Host 'Editor preview and saving a test copy passed.'
+    Write-Host 'Editor preview, undo and saving a test copy passed.'
     & (Join-Path $PSScriptRoot 'tests\Run.ps1') -Managed $managed -Build $build -Compiler $csc -Plugin $dll -References $references
 }
 
