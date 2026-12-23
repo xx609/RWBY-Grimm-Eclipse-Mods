@@ -59,7 +59,7 @@ namespace HoldToSprint
 
         private void Arm(Graphics g, PointF shoulder, LegPose p, float scale, Color color)
         {
-            float angle = Pose.ArmSwing * p.Arm - Pose.ArmTrail;
+            float angle = p.Swing;
             float bend = 34 + 22 * p.Arm;
             // Approximate the ordinary run when blending out the custom arm tracks.
             angle = angle * Pose.ArmWeight + (p.Arm * 44 - 8) * (1 - Pose.ArmWeight);
@@ -130,9 +130,14 @@ namespace HoldToSprint
     internal sealed class CurvePlot : Panel
     {
         internal Track Curve;
-        internal float Min, Max, Phase;
+        internal float Phase;
+        internal int DecimalPlaces;
+        private float Min { get { return Curve.Min; } }
+        private float Max { get { return Curve.Max; } }
         internal Action<int, float> Edit;
         private int drag = -1;
+        private int startY;
+        private float startValue, fineStep;
         private const int MarginX = 24;
         private float Step { get { return (Width - 2 * MarginX) / 16f; } }
         private float Y(float n) { return 13 + (Max - n) * (Height - 36) / (Max - Min); }
@@ -148,6 +153,9 @@ namespace HoldToSprint
         {
             if (e.Button != MouseButtons.Left) return;
             drag = Math.Max(0, Math.Min(15, (int)Math.Round((e.X - MarginX) / Step)));
+            startY = e.Y;
+            startValue = Curve.Sample(drag / 16f);
+            fineStep = (ModifierKeys & Keys.Shift) == 0 ? 0 : (float)Math.Pow(10, -DecimalPlaces);
             Capture = true;
             OnMouseMove(e);
         }
@@ -155,7 +163,8 @@ namespace HoldToSprint
         protected override void OnMouseMove(MouseEventArgs e)
         {
             if (drag < 0) return;
-            float value = Max - (e.Y - 13f) * (Max - Min) / (Height - 36);
+            float value = fineStep > 0 ? startValue + (startY - e.Y) * fineStep
+                                       : Max - (e.Y - 13f) * (Max - Min) / (Height - 36);
             Edit(drag, Math.Max(Min, Math.Min(Max, value)));
         }
 

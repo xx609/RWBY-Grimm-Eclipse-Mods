@@ -22,7 +22,7 @@ Open **SprintEditor.exe** beside **HoldToSprint.ini**. You can preview changes w
 
 - Click **Pause** or drag the bar below the runner to scrub. Click **Speed** to cycle between quarter, half and full preview speed. This button only affects playback in the editor.
 - Change a slider or type a value in its number box. Try **Forward lean** and **Arm trail** first. A shorter **Stride length** produces quicker steps at the same movement speed.
-- Select **Foot travel**, **Foot lift**, **Toe pitch** or **Arm drive** and drag any of the 16 points vertically. Editing pauses on that key. The curve loops back to key 1. The right side follows eight keys later.
+- Select **Foot travel**, **Foot lift**, **Toe pitch** or **Arm drive** and drag any of the 16 points vertically. Hold **Shift** before dragging for fine adjustments of 1° per pixel on foot travel and toe pitch or 0.01 per pixel on the other tracks. Editing pauses on that key. The curve loops back to key 1. The right side follows eight keys later.
 - Click **Save to project**. The plugin checks the file every 0.75 seconds, including during a mission. The previous file is saved as `HoldToSprint.ini.bak`. **Reload file** discards unsaved changes after confirmation. **Defaults** loads the settings embedded at build time. Save to apply them.
 
 The editor shows a side view of a neutral figure running straight at full speed. It uses the plugin's leg solver and estimates the arm blend. Check the actual character in game for turning, weapon placement and costume clearance. If a weapon clips, reduce **Arm weight** to retain more of the character's usual arm pose.
@@ -33,12 +33,15 @@ The editor shows a side view of a neutral figure running straight at full speed.
 | Run speed | Multiplier relative to regular movement. Set it to 1 to keep the pose at normal speed. |
 | Accelerate and Ease out | Seconds to reach full sprint and to leave it while moving. |
 | Stick threshold | Minimum analog deflection. Raise it to avoid triggering on gentle movement. |
-| Turn lean and Shoulder twist | Banking through turns and counter-rotation over each step. |
-| Arm swing and Hip bounce | Arm travel around the trailing pose and vertical bob per footfall. |
-| Foot travel and Foot lift | Ankle position in fractions of the character's leg length. Negative travel means behind the hip. |
-| Toe pitch and Arm drive | Positive pitch points toes down. Positive drive brings the arm forward. |
+| Forward lean, Turn lean and Shoulder twist | Each ranges from −90° to 90°. Negative values reverse the direction. |
+| Arm trail and Arm swing | Each ranges from −180° to 180°. Trail sets the resting angle. Swing sets the angle per unit of arm drive. |
+| Hip bounce | Vertical bob per footfall. |
+| Foot travel | The angle from hip to ankle. −90° reaches straight back, 0° points down and +90° reaches straight forward. |
+| Foot lift | Target ankle height in fractions of leg length. At steep travel angles the leg straightens and the ankle rises to keep the requested angle. |
+| Toe pitch | −180° to 180°. Positive pitch points the toes down. |
+| Arm drive | −2 to 2. A value of 2 doubles the swing without doubling the elbow bend or shoulder twist. |
 
-You can also edit **HoldToSprint.ini** in a text editor. Keep every setting and all 16 numbers per track, using decimal points. Invalid edits leave the last valid settings active. Look for **[Hold to Sprint]** in `rwby-ge_Data\output_log.txt` for the settings path or errors.
+You can also edit **HoldToSprint.ini** in a text editor. Keep every setting and all 16 numbers per track, using decimal points. Use `FootTravelDegrees` for angles. Older `FootTravel` rows use distances and convert to degrees when you first edit that track. Invalid edits leave the last valid settings active. Look for **[Hold to Sprint]** in `rwby-ge_Data\output_log.txt` for the settings path or errors.
 
 ## Scope and removal
 

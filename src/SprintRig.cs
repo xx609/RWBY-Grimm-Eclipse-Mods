@@ -46,7 +46,7 @@ namespace HoldToSprint
 
                 // Swing opposite the leg. Keep wrist, fingers and weapon attachments
                 // under the game's control and preserve each arm's axial rotation.
-                float swing = pose.Arm * settings.ArmSwing - settings.ArmTrail;
+                float swing = pose.Swing;
                 float bend = 34 + pose.Arm * 22;
                 float armWeight = weight * settings.ArmWeight;
                 Aim(Shoulder, facing * Quaternion.Euler(-swing, 0, sign * 12) * Vector3.down, armWeight);

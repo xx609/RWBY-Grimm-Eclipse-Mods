@@ -22,7 +22,7 @@ namespace HoldToSprint
         private readonly Label status, key;
         private readonly Timer timer = new Timer();
         private readonly Stopwatch watch = Stopwatch.StartNew();
-        private static readonly string[] Names = { "FootTravel", "FootLift", "FootPitch", "ArmDrive" };
+        private static readonly string[] Names = { "FootTravelDegrees", "FootLift", "FootPitch", "ArmDrive" };
         private static readonly Color Ink = Color.FromArgb(23, 32, 46);
         private readonly string path;
         private bool loading, running = true;
@@ -167,7 +167,7 @@ namespace HoldToSprint
             });
             Caption("Stride keys", 17, 445, 117, 17, true);
             key = Caption("Drag a point up or down", 145, 449, 385, 13, false);
-            string[] labels = { "Foot travel", "Foot lift", "Toe pitch", "Arm drive" };
+            string[] labels = { "Foot travel (\u00b0)", "Foot lift", "Toe pitch (\u00b0)", "Arm drive" };
             for (int i = 0; i < tracks.Length; i++)
             {
                 int index = i;
@@ -189,13 +189,13 @@ namespace HoldToSprint
             Parameter("StickThreshold", "Stick threshold", 255, .1m, 1, 2);
             Caption("Animation", 564, 300, 370, 17, true);
             Parameter("StrideLength", "Stride length", 337, 3, 10, 2);
-            Parameter("Lean", "Forward lean (deg)", 376, 5, 50, 0);
-            Parameter("TurnLean", "Turn lean (deg)", 415, 0, 25, 0);
-            Parameter("ArmTrail", "Arm trail (deg)", 454, 0, 50, 0);
-            Parameter("ArmSwing", "Arm swing (deg)", 493, 0, 60, 0);
+            Parameter("Lean", "Forward lean (deg)", 376, -Settings.BodyAngleLimit, Settings.BodyAngleLimit, 0);
+            Parameter("TurnLean", "Turn lean (deg)", 415, -Settings.BodyAngleLimit, Settings.BodyAngleLimit, 0);
+            Parameter("ArmTrail", "Arm trail (deg)", 454, -Settings.LimbAngleLimit, Settings.LimbAngleLimit, 0);
+            Parameter("ArmSwing", "Arm swing (deg)", 493, -Settings.LimbAngleLimit, Settings.LimbAngleLimit, 0);
             Parameter("ArmWeight", "Arm weight", 532, 0, 1, 2);
             Parameter("HipBounce", "Hip bounce (x)", 571, 0, 1.5m, 2);
-            Parameter("Twist", "Shoulder twist (deg)", 610, 0, 18, 0);
+            Parameter("Twist", "Shoulder twist (deg)", 610, -Settings.BodyAngleLimit, Settings.BodyAngleLimit, 0);
 
             Reload();
             FormClosing += delegate(object sender, FormClosingEventArgs e)
@@ -290,6 +290,7 @@ namespace HoldToSprint
         private void ShowTrack()
         {
             var s = stage.Pose;
+            plot.DecimalPlaces = trackIndex == 0 || trackIndex == 2 ? 0 : 2;
             for (int i = 0; i < tracks.Length; i++)
             {
                 tracks[i].BackColor = i == trackIndex ? Ink : Color.White;
@@ -297,10 +298,10 @@ namespace HoldToSprint
             }
             switch (trackIndex)
             {
-                case 0: plot.Curve = s.FootTravel; plot.Min = -1; plot.Max = 1; break;
-                case 1: plot.Curve = s.FootLift; plot.Min = 0; plot.Max = .8f; break;
-                case 2: plot.Curve = s.FootPitch; plot.Min = -30; plot.Max = 85; break;
-                case 3: plot.Curve = s.ArmDrive; plot.Min = -1; plot.Max = 1; break;
+                case 0: plot.Curve = s.FootTravel; break;
+                case 1: plot.Curve = s.FootLift; break;
+                case 2: plot.Curve = s.FootPitch; break;
+                case 3: plot.Curve = s.ArmDrive; break;
             }
             plot.Invalidate();
         }
@@ -350,10 +351,11 @@ namespace HoldToSprint
             status.Text = "HoldToSprint.ini";
         }
 
-        private void Change(string name, string value)
+        private void Change(string name, string value, string source = null)
         {
-            Group part = FindValue(draft, name).Groups[1];
-            string next = draft.Remove(part.Index, part.Value.TrimEnd().Length).Insert(part.Index, value);
+            source = source ?? draft;
+            Group part = FindValue(source, name).Groups[1];
+            string next = source.Remove(part.Index, part.Value.TrimEnd().Length).Insert(part.Index, value);
             if (next == draft) return;
             string before = draft;
             stage.Pose = new Settings(next);
@@ -370,12 +372,26 @@ namespace HoldToSprint
             Playback(false);
             Seek(i / 16f);
             string name = Names[trackIndex];
-            string[] keys = FindValue(draft, name).Groups[1].Value.Trim().Split(',');
-            keys[i] = value.ToString(trackIndex == 2 ? "0" : "0.00", CultureInfo.InvariantCulture);
-            key.Text = "Key " + (i + 1) + "   /   " + keys[i];
-            if (float.Parse(keys[i], CultureInfo.InvariantCulture) == plot.Curve.Sample(i / 16f)) return;
+            string edited = value.ToString("F" + plot.DecimalPlaces, CultureInfo.InvariantCulture);
+            key.Text = "Key " + (i + 1) + "   /   " + edited + (plot.DecimalPlaces == 0 ? "\u00b0" : "");
+            if (float.Parse(edited, CultureInfo.InvariantCulture) == plot.Curve.Sample(i / 16f)) return;
+
+            // Convert a legacy distance row only on its first edit. Undo restores
+            // the complete original row, and unrelated edits keep its old format.
+            string source = draft;
+            Match row = FindValue(source, name);
+            string[] keys;
+            if (trackIndex == 0 && !row.Success)
+            {
+                source = Regex.Replace(source, @"(?im)^([ \t]*)FootTravel(?=[ \t]*=)", "${1}FootTravelDegrees");
+                keys = new string[16];
+                for (int j = 0; j < keys.Length; j++)
+                    keys[j] = plot.Curve.Sample(j / 16f).ToString("R", CultureInfo.InvariantCulture);
+            }
+            else keys = row.Groups[1].Value.Trim().Split(',');
+            keys[i] = edited;
             for (int j = 0; j < keys.Length; j++) keys[j] = keys[j].Trim();
-            Change(name, string.Join(", ", keys));
+            Change(name, string.Join(", ", keys), source);
         }
 
         private void Save()
@@ -405,8 +421,8 @@ namespace HoldToSprint
             fields["Lean"].Value = lean == 27 ? 28 : 27;
             string adjusted = draft;
             plot.Capture = true;
-            ChangeKey(3, .28f);
-            ChangeKey(3, .41f);
+            ChangeKey(3, -90);
+            ChangeKey(3, 90);
             plot.Capture = false;
             undoKey();
             if (draft != adjusted || plot.Curve != stage.Pose.FootTravel)
@@ -415,6 +431,31 @@ namespace HoldToSprint
             undoKey();
             if (draft != original || fields["Lean"].Value != lean || stage.Pose.Lean != (float)lean)
                 throw new Exception("Undo must restore the field and preview and stop at the initial state.");
+        }
+
+        private void TestAngleLimits()
+        {
+            foreach (int sign in new int[] { -1, 1 })
+            {
+                fields["Lean"].Value = fields["TurnLean"].Value = fields["Twist"].Value = sign * 90;
+                fields["ArmTrail"].Value = fields["ArmSwing"].Value = sign * 180;
+                foreach (int i in new int[] { 0, 2, 3 })
+                {
+                    trackIndex = i;
+                    ShowTrack();
+                    ChangeKey(0, plot.Curve.Min);
+                    ChangeKey(1, plot.Curve.Max);
+                }
+                Save();
+                Reload();
+                var s = stage.Pose;
+                if (s.Lean != sign * 90 || s.TurnLean != sign * 90 || s.Twist != sign * 90 ||
+                    s.ArmTrail != sign * 180 || s.ArmSwing != sign * 180 ||
+                    s.FootTravel.Sample(0) != -90 || s.FootTravel.Sample(1 / 16f) != 90 ||
+                    s.FootPitch.Sample(0) != -180 || s.FootPitch.Sample(1 / 16f) != 180 ||
+                    s.ArmDrive.Sample(0) != -2 || s.ArmDrive.Sample(1 / 16f) != 2)
+                    throw new Exception("Angle limits did not survive saving and reloading.");
+            }
         }
 
         [STAThread]
@@ -464,6 +505,7 @@ namespace HoldToSprint
                         if (form.draft == form.fileText || File.ReadAllText(config) != form.fileText)
                             throw new Exception("Undo after saving should only change the draft.");
                     }
+                    form.TestAngleLimits();
                 }
                 return 0;
             }

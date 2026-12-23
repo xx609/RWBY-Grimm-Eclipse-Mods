@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Reflection;
+using System.Text.RegularExpressions;
 using HoldToSprint;
 using InControl;
 
@@ -103,16 +104,45 @@ internal static class SprintTests
                 double thigh = pose.Thigh * Math.PI / 180, calf = pose.Calf * Math.PI / 180;
                 double fwd = ratio * Math.Sin(thigh) + (1 - ratio) * Math.Sin(calf);
                 double down = ratio * Math.Cos(thigh) + (1 - ratio) * Math.Cos(calf);
-                double travel = s.FootTravel.Sample(phase);
-                double drop = hip - Math.Max(0, s.FootLift.Sample(phase));
-                if (travel * travel + drop * drop < .995 && travel * travel + drop * drop > .05)
-                {
-                    Near((float)fwd, (float)travel, "ankle reach");
+                float travel = s.FootTravel.Sample(phase);
+                double drop = hip - s.FootLift.Sample(phase);
+                Near((float)(Math.Atan2(fwd, down) * 180 / Math.PI), travel, "hip-to-ankle angle");
+                double reach = Math.Sqrt(fwd * fwd + down * down);
+                Check(reach <= 1.00001, "leg length");
+                if (reach < .9999 && reach > Math.Abs(2 * ratio - 1) + .002)
                     Near((float)down, (float)drop, "ankle height");
-                }
             }
         }
         Console.WriteLine("Loop continuity and 4096 two-bone leg poses passed.");
+    }
+
+    private static void FootTravel(string text)
+    {
+        const string row = @"(?im)^[ \t]*FootTravel(?:Degrees)?[ \t]*=[^\r\n]*";
+        string degrees = Regex.Replace(text, row,
+            "FootTravelDegrees = -90, 0, 90, -60, 60, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0");
+        var wide = new Settings(degrees);
+        foreach (float upper in new float[] { .40f, .46f, .50f, .53f })
+        {
+            for (int i = 0; i <= 2; i += 2)
+            {
+                var pose = LegPose.Sample(wide, i / 16f, .92f, upper, 1 - upper);
+                Near(pose.Thigh, (i - 1) * 90, "horizontal thigh");
+                Near(pose.Calf, (i - 1) * 90, "horizontal calf");
+            }
+        }
+        try { new Settings(degrees.Replace("-90,", "-91,")); throw new Exception("Accepted -91 degrees"); }
+        catch (FormatException) { }
+        var old = new Settings(Regex.Replace(text, row,
+            "FootTravel = -.3, .3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0"));
+        for (int i = 0; i < 2; i++)
+        {
+            float phase = i / 16f;
+            float drop = LegPose.HipHeight(old, phase) - old.FootLift.Sample(phase);
+            double distance = drop * Math.Tan(old.FootTravel.Sample(phase) * Math.PI / 180);
+            Near((float)distance, i == 0 ? -.3f : .3f, "legacy foot travel");
+        }
+        Console.WriteLine("Foot travel endpoints and legacy distance conversion passed.");
     }
 
     private static void Config()
@@ -121,8 +151,24 @@ internal static class SprintTests
         Check(typeof(HoldToSprintPlugin).GetMethod("Start").IsStatic &&
               typeof(HoldToSprintPlugin).GetMethod("Stop").IsStatic, "plugin entry points");
         string text = File.ReadAllText(Path.Combine(Path.GetDirectoryName(asm.Location), "HoldToSprint.ini"));
+        FootTravel(text);
         Settings s = new Settings(text);
         Near(s.SpeedMultiplier, Settings.Defaults().SpeedMultiplier, "embedded settings");
+        string extremes = System.Text.RegularExpressions.Regex.Replace(text,
+            @"(?im)^\s*ArmDrive\s*=\s*[^,]+,[^,]+,", "ArmDrive = -2, 2,");
+        extremes = System.Text.RegularExpressions.Regex.Replace(extremes,
+            @"(?im)^\s*FootPitch\s*=\s*[^,]+,[^,]+,", "FootPitch = -180, 180,");
+        var wide = new Settings(extremes);
+        for (int i = 0; i < 2; i++)
+        {
+            int sign = i == 0 ? -1 : 1;
+            var key = LegPose.Sample(wide, i / 16f, .92f, .46f, .54f);
+            Near(key.Foot, sign * 180, "wide toe pitch");
+            Near(key.Swing, sign * 2 * wide.ArmSwing - wide.ArmTrail, "extended arm drive");
+            Near(key.Arm, sign, "bounded elbow and twist");
+        }
+        try { new Settings(extremes.Replace("FootPitch = -180,", "FootPitch = -181,")); throw new Exception("Accepted out-of-range toe pitch"); }
+        catch (FormatException) { }
         foreach (string invalid in new string[] { "NaN", "-1", "Infinity", "9", "nope" })
         {
             try { new Settings(System.Text.RegularExpressions.Regex.Replace(text, @"(?im)^\s*SpeedMultiplier\s*=", "SpeedMultiplier = " + invalid + " #")); }

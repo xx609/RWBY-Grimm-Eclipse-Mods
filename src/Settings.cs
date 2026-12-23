@@ -7,6 +7,9 @@ namespace HoldToSprint
 {
     internal sealed class Settings
     {
+        internal const int BodyAngleLimit = 90;
+        internal const int LimbAngleLimit = 180;
+
         internal readonly float HoldSeconds, SpeedMultiplier, Acceleration, Release, StickThreshold;
         internal readonly float StrideLength, Lean, TurnLean, ArmTrail, ArmSwing, ArmWeight, HipBounce, Twist;
         internal readonly Track FootTravel, FootLift, FootPitch, ArmDrive;
@@ -42,17 +45,31 @@ namespace HoldToSprint
             Release = Number(values, "Release", .04f, .5f);
             StickThreshold = Number(values, "StickThreshold", .1f, 1);
             StrideLength = Number(values, "StrideLength", 3, 10);
-            Lean = Number(values, "Lean", 5, 50);
-            TurnLean = Number(values, "TurnLean", 0, 25);
-            ArmTrail = Number(values, "ArmTrail", 0, 50);
-            ArmSwing = Number(values, "ArmSwing", 0, 60);
+            Lean = Number(values, "Lean", -BodyAngleLimit, BodyAngleLimit);
+            TurnLean = Number(values, "TurnLean", -BodyAngleLimit, BodyAngleLimit);
+            ArmTrail = Number(values, "ArmTrail", -LimbAngleLimit, LimbAngleLimit);
+            ArmSwing = Number(values, "ArmSwing", -LimbAngleLimit, LimbAngleLimit);
             ArmWeight = Number(values, "ArmWeight", 0, 1);
             HipBounce = Number(values, "HipBounce", 0, 1.5f);
-            Twist = Number(values, "Twist", 0, 18);
-            FootTravel = Curve(values, "FootTravel", -1, 1);
+            Twist = Number(values, "Twist", -BodyAngleLimit, BodyAngleLimit);
             FootLift = Curve(values, "FootLift", 0, .8f);
-            FootPitch = Curve(values, "FootPitch", -30, 85);
-            ArmDrive = Curve(values, "ArmDrive", -1, 1);
+            if (values.ContainsKey("FootTravel"))
+            {
+                // Older files store horizontal displacement in leg lengths. Convert
+                // each key using the hip height and lift at that same instant.
+                Track distance = Curve(values, "FootTravel", -1, 1);
+                float[] angles = new float[16];
+                for (int i = 0; i < angles.Length; i++)
+                {
+                    float phase = i / 16f;
+                    float down = LegPose.HipHeight(this, phase) - FootLift.Sample(phase);
+                    angles[i] = (float)(Math.Atan2(distance.Sample(phase), down) * 180 / Math.PI);
+                }
+                FootTravel = new Track(angles, -90, 90);
+            }
+            else FootTravel = Curve(values, "FootTravelDegrees", -90, 90);
+            FootPitch = Curve(values, "FootPitch", -LimbAngleLimit, LimbAngleLimit);
+            ArmDrive = Curve(values, "ArmDrive", -2, 2);
             foreach (string key in values.Keys) throw new FormatException("Unknown setting " + key);
         }
 
@@ -84,7 +101,7 @@ namespace HoldToSprint
             if (parts.Length != 16) throw new FormatException(name + " needs 16 comma-separated keys");
             float[] keys = new float[parts.Length];
             for (int i = 0; i < keys.Length; i++) keys[i] = Parse(name, parts[i], min, max);
-            return new Track(keys);
+            return new Track(keys, min, max);
         }
     }
 }

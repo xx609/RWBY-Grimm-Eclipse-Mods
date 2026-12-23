@@ -46,7 +46,14 @@ namespace HoldToSprint
     internal sealed class Track
     {
         private readonly float[] keys;
-        internal Track(float[] keys) { this.keys = keys; }
+        internal readonly float Min, Max;
+
+        internal Track(float[] keys, float min, float max)
+        {
+            this.keys = keys;
+            Min = min;
+            Max = max;
+        }
 
         // Periodic Catmull-Rom spline. The last key flows into the first.
         internal float Sample(float phase)
@@ -56,32 +63,41 @@ namespace HoldToSprint
             float t = frame - i;
             float a = keys[(i + 15) & 15], b = keys[i & 15];
             float c = keys[(i + 1) & 15], d = keys[(i + 2) & 15];
-            return b + .5f * t * (c - a + t * (2*a - 5*b + 4*c - d + t * (3*(b-c) + d-a)));
+            float value = b + .5f * t * (c - a + t * (2*a - 5*b + 4*c - d + t * (3*(b-c) + d-a)));
+            return Math.Max(Min, Math.Min(Max, value));
         }
     }
 
     internal struct LegPose
     {
-        internal float Thigh, Calf, Foot, Arm;
+        internal float Thigh, Calf, Foot, Arm, Swing;
 
         // Angles are relative to vertical, positive forward. Solve both links to
         // reach the authored ankle path without scaling bones or moving the collider.
         internal static LegPose Sample(Settings s, float phase, float hip, float upper, float lower)
         {
-            float length = upper + lower;
-            float forward = s.FootTravel.Sample(phase) * length;
-            float lift = Math.Max(0, s.FootLift.Sample(phase));
-            float down = (hip - lift) * length;
-            double reach = Math.Sqrt(forward * forward + down * down);
-            reach = Math.Max(Math.Abs(upper - lower) + .001, Math.Min(length * .998, reach));
-            double line = Math.Atan2(forward, down);
-            double thigh = line + Angle(upper, reach, lower);
-            double calf = line - Angle(lower, reach, upper);
             LegPose pose;
-            pose.Thigh = (float)(thigh * 180 / Math.PI);
-            pose.Calf = (float)(calf * 180 / Math.PI);
+            float travel = s.FootTravel.Sample(phase);
+            float drop = hip - s.FootLift.Sample(phase);
+            double cosine = Math.Cos(travel * Math.PI / 180);
+            // Keep the requested hip-to-ankle direction. Once a straight leg
+            // cannot reach the requested height, lift the ankle along the arc.
+            // This branch also handles both horizontal poses without dividing by zero.
+            if (cosine <= drop)
+            {
+                pose.Thigh = pose.Calf = travel;
+            }
+            else
+            {
+                double reach = Math.Max(Math.Abs(upper - lower) + .001, (upper + lower) * drop / cosine);
+                pose.Thigh = travel + (float)(Angle(upper, reach, lower) * 180 / Math.PI);
+                pose.Calf = travel - (float)(Angle(lower, reach, upper) * 180 / Math.PI);
+            }
             pose.Foot = s.FootPitch.Sample(phase);
-            pose.Arm = Math.Max(-1, Math.Min(1, s.ArmDrive.Sample(phase)));
+            // Extra drive extends the swing without over-bending the elbow or twisting the torso.
+            float drive = s.ArmDrive.Sample(phase);
+            pose.Swing = drive * s.ArmSwing - s.ArmTrail;
+            pose.Arm = Math.Max(-1, Math.Min(1, drive));
             return pose;
         }
 
