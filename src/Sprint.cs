@@ -70,7 +70,7 @@ namespace HoldToSprint
 
     internal struct LegPose
     {
-        internal float Thigh, Calf, Foot, Arm, Swing;
+        internal float Thigh, Calf, Foot, Arm, Swing, ElbowBend;
 
         // Angles are relative to vertical, positive forward. Solve both links to
         // reach the authored ankle path without scaling bones or moving the collider.
@@ -94,7 +94,8 @@ namespace HoldToSprint
                 pose.Calf = travel - (float)(Angle(lower, reach, upper) * 180 / Math.PI);
             }
             pose.Foot = s.FootPitch.Sample(phase);
-            // Extra drive extends the swing without over-bending the elbow or twisting the torso.
+            pose.ElbowBend = s.ElbowBend.Sample(phase);
+            // Extra drive extends the swing without over-twisting the torso.
             float drive = s.ArmDrive.Sample(phase);
             pose.Swing = drive * s.ArmSwing - s.ArmTrail;
             pose.Arm = Math.Max(-1, Math.Min(1, drive));

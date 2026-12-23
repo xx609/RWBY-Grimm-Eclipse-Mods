@@ -12,7 +12,7 @@ namespace HoldToSprint
 
         internal readonly float HoldSeconds, SpeedMultiplier, Acceleration, Release, StickThreshold;
         internal readonly float StrideLength, Lean, TurnLean, ArmTrail, ArmSwing, ArmWeight, HipBounce, Twist;
-        internal readonly Track FootTravel, FootLift, FootPitch, ArmDrive;
+        internal readonly Track FootTravel, FootLift, FootPitch, ArmDrive, ElbowBend;
 
         internal static Settings Defaults()
         {
@@ -70,6 +70,16 @@ namespace HoldToSprint
             else FootTravel = Curve(values, "FootTravelDegrees", -90, 90);
             FootPitch = Curve(values, "FootPitch", -LimbAngleLimit, LimbAngleLimit);
             ArmDrive = Curve(values, "ArmDrive", -2, 2);
+            if (values.ContainsKey("ElbowBend"))
+                ElbowBend = Curve(values, "ElbowBend", -LimbAngleLimit, LimbAngleLimit);
+            else
+            {
+                // Older animations derived the elbow bend from arm drive.
+                float[] bends = new float[16];
+                for (int i = 0; i < bends.Length; i++)
+                    bends[i] = 34 + 22 * Math.Max(-1, Math.Min(1, ArmDrive.Sample(i / 16f)));
+                ElbowBend = new Track(bends, -LimbAngleLimit, LimbAngleLimit);
+            }
             foreach (string key in values.Keys) throw new FormatException("Unknown setting " + key);
         }
 

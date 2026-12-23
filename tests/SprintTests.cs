@@ -88,7 +88,7 @@ internal static class SprintTests
 
     private static void Cycle(Settings s)
     {
-        foreach (Track track in new Track[] { s.FootTravel, s.FootLift, s.FootPitch, s.ArmDrive })
+        foreach (Track track in new Track[] { s.FootTravel, s.FootLift, s.FootPitch, s.ArmDrive, s.ElbowBend })
         {
             Near(track.Sample(0), track.Sample(1), "loop seam");
             Near(track.Sample(.25f), track.Sample(1.25f), "phase wrap");
@@ -145,6 +145,23 @@ internal static class SprintTests
         Console.WriteLine("Foot travel endpoints and legacy distance conversion passed.");
     }
 
+    private static void Elbows(string text)
+    {
+        string legacy = Regex.Replace(text, @"(?im)^[ \t]*ElbowBend[ \t]*=[^\r\n]*", "");
+        var old = new Settings(legacy);
+        var edited = new Settings(legacy + "\nElbowBend = -90, 0, 0, 0, 0, 0, 0, 0, 90, 0, 0, 0, 0, 0, 0, 0");
+        for (int i = 0; i < 16; i++)
+        {
+            float phase = i / 16f;
+            var before = LegPose.Sample(old, phase, .92f, .46f, .54f);
+            var after = LegPose.Sample(edited, phase, .92f, .46f, .54f);
+            Near(before.ElbowBend, 34 + 22 * before.Arm, "legacy elbow pose");
+            Near(after.ElbowBend, i == 0 ? -90 : i == 8 ? 90 : 0, "elbow key");
+            Near(after.Swing, before.Swing, "independent arm swing");
+        }
+        Console.WriteLine("Legacy elbow poses and independent bend keys passed.");
+    }
+
     private static void Config()
     {
         var asm = typeof(HoldToSprintPlugin).Assembly;
@@ -159,13 +176,14 @@ internal static class SprintTests
         extremes = System.Text.RegularExpressions.Regex.Replace(extremes,
             @"(?im)^\s*FootPitch\s*=\s*[^,]+,[^,]+,", "FootPitch = -180, 180,");
         var wide = new Settings(extremes);
+        Elbows(extremes);
         for (int i = 0; i < 2; i++)
         {
             int sign = i == 0 ? -1 : 1;
             var key = LegPose.Sample(wide, i / 16f, .92f, .46f, .54f);
             Near(key.Foot, sign * 180, "wide toe pitch");
             Near(key.Swing, sign * 2 * wide.ArmSwing - wide.ArmTrail, "extended arm drive");
-            Near(key.Arm, sign, "bounded elbow and twist");
+            Near(key.Arm, sign, "bounded twist");
         }
         try { new Settings(extremes.Replace("FootPitch = -180,", "FootPitch = -181,")); throw new Exception("Accepted out-of-range toe pitch"); }
         catch (FormatException) { }

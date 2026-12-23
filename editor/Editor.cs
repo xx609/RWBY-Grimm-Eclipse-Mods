@@ -13,7 +13,7 @@ namespace HoldToSprint
     {
         private readonly Stage stage = new Stage();
         private readonly CurvePlot plot = new CurvePlot();
-        private readonly Button[] tracks = new Button[4];
+        private readonly Button[] tracks = new Button[Names.Length];
         private readonly Button rate;
         private int trackIndex, rateIndex = 1;
         private readonly TrackBar timeline = new TrackBar();
@@ -22,7 +22,7 @@ namespace HoldToSprint
         private readonly Label status, key;
         private readonly Timer timer = new Timer();
         private readonly Stopwatch watch = Stopwatch.StartNew();
-        private static readonly string[] Names = { "FootTravelDegrees", "FootLift", "FootPitch", "ArmDrive" };
+        private static readonly string[] Names = { "FootTravelDegrees", "FootLift", "FootPitch", "ArmDrive", "ElbowBend" };
         private static readonly Color Ink = Color.FromArgb(23, 32, 46);
         private readonly string path;
         private bool loading, running = true;
@@ -174,15 +174,18 @@ namespace HoldToSprint
             });
             Caption("Stride keys", 17, 445, 117, 17, true);
             key = Caption("Drag a point up or down", 145, 449, 385, 13, false);
-            string[] labels = { "Foot travel (\u00b0)", "Foot lift", "Toe pitch (\u00b0)", "Arm drive" };
+            string[] labels = { "Foot travel (\u00b0)", "Foot lift", "Toe pitch (\u00b0)", "Arm drive", "Elbow bend (\u00b0)" };
+            int[] widths = { 104, 80, 104, 96, 116 };
+            int trackX = 20;
             for (int i = 0; i < tracks.Length; i++)
             {
                 int index = i;
-                tracks[i] = Command(labels[i], 20 + i * 131, 475, 127, false, delegate
+                tracks[i] = Command(labels[i], trackX, 475, widths[i], false, delegate
                 {
                     trackIndex = index;
                     ShowTrack();
                 });
+                trackX += widths[i] + 5;
             }
             Place(plot, 20, 511, 520, 148);
             plot.Edit = ChangeKey;
@@ -335,7 +338,7 @@ namespace HoldToSprint
         private void ShowTrack()
         {
             var s = stage.Pose;
-            plot.DecimalPlaces = trackIndex == 0 || trackIndex == 2 ? 0 : 2;
+            plot.DecimalPlaces = trackIndex == 1 || trackIndex == 3 ? 2 : 0;
             for (int i = 0; i < tracks.Length; i++)
             {
                 tracks[i].BackColor = i == trackIndex ? Ink : Color.White;
@@ -347,6 +350,7 @@ namespace HoldToSprint
                 case 1: plot.Curve = s.FootLift; break;
                 case 2: plot.Curve = s.FootPitch; break;
                 case 3: plot.Curve = s.ArmDrive; break;
+                case 4: plot.Curve = s.ElbowBend; break;
             }
             UpdateKeyLabel();
             plot.Invalidate();
@@ -399,8 +403,11 @@ namespace HoldToSprint
         private void Change(string name, string value, string source = null)
         {
             source = source ?? draft;
-            Group part = FindValue(source, name).Groups[1];
-            string next = source.Remove(part.Index, part.Value.TrimEnd().Length).Insert(part.Index, value);
+            Match row = FindValue(source, name);
+            Group part = row.Groups[1];
+            string next = row.Success
+                ? source.Remove(part.Index, part.Value.TrimEnd().Length).Insert(part.Index, value)
+                : source + Environment.NewLine + name + " = " + value + Environment.NewLine;
             if (next == draft) return;
             string before = draft;
             stage.Pose = new Settings(next);
@@ -420,14 +427,14 @@ namespace HoldToSprint
             string edited = value.ToString("F" + plot.DecimalPlaces, CultureInfo.InvariantCulture);
             if (float.Parse(edited, CultureInfo.InvariantCulture) == plot.Curve.Sample(i / 16f)) return;
 
-            // Convert a legacy distance row only on its first edit. Undo restores
-            // the complete original row, and unrelated edits keep its old format.
+            // Write legacy foot angles or derived elbow keys only on first edit.
             string source = draft;
             Match row = FindValue(source, name);
             string[] keys;
-            if (trackIndex == 0 && !row.Success)
+            if (!row.Success)
             {
-                source = Regex.Replace(source, @"(?im)^([ \t]*)FootTravel(?=[ \t]*=)", "${1}FootTravelDegrees");
+                if (name == "FootTravelDegrees")
+                    source = Regex.Replace(source, @"(?im)^([ \t]*)FootTravel(?=[ \t]*=)", "${1}FootTravelDegrees");
                 keys = new string[16];
                 for (int j = 0; j < keys.Length; j++)
                     keys[j] = plot.Curve.Sample(j / 16f).ToString("R", CultureInfo.InvariantCulture);
@@ -515,7 +522,7 @@ namespace HoldToSprint
             {
                 fields["Lean"].Value = fields["TurnLean"].Value = fields["Twist"].Value = sign * 90;
                 fields["ArmTrail"].Value = fields["ArmSwing"].Value = sign * 180;
-                foreach (int i in new int[] { 0, 2, 3 })
+                foreach (int i in new int[] { 0, 2, 3, 4 })
                 {
                     trackIndex = i;
                     ShowTrack();
@@ -529,7 +536,8 @@ namespace HoldToSprint
                     s.ArmTrail != sign * 180 || s.ArmSwing != sign * 180 ||
                     s.FootTravel.Sample(0) != -90 || s.FootTravel.Sample(1 / 16f) != 90 ||
                     s.FootPitch.Sample(0) != -180 || s.FootPitch.Sample(1 / 16f) != 180 ||
-                    s.ArmDrive.Sample(0) != -2 || s.ArmDrive.Sample(1 / 16f) != 2)
+                    s.ArmDrive.Sample(0) != -2 || s.ArmDrive.Sample(1 / 16f) != 2 ||
+                    s.ElbowBend.Sample(0) != -180 || s.ElbowBend.Sample(1 / 16f) != 180)
                     throw new Exception("Angle limits did not survive saving and reloading.");
             }
         }
@@ -565,7 +573,7 @@ namespace HoldToSprint
                     form.TestFrameNavigation();
                     form.TestUndo();
                     form.fields["Lean"].Value = 27;
-                    for (int i = 0; i < 4; i++)
+                    for (int i = 0; i < form.tracks.Length; i++)
                     {
                         form.trackIndex = i;
                         form.ShowTrack();
@@ -573,7 +581,8 @@ namespace HoldToSprint
                     }
                     form.Save();
                     var result = new Settings(File.ReadAllText(config));
-                    if (result.Lean != 27 || result.FootLift.Sample(3 / 16f) != 0 || result.ArmDrive.Sample(3 / 16f) != 0)
+                    if (result.Lean != 27 || result.FootLift.Sample(3 / 16f) != 0 ||
+                        result.ArmDrive.Sample(3 / 16f) != 0 || result.ElbowBend.Sample(3 / 16f) != 0)
                         return 1;
                     if (form.undo.Count > 0)
                     {

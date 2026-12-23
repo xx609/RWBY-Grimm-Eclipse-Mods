@@ -60,7 +60,7 @@ namespace HoldToSprint
         private void Arm(Graphics g, PointF shoulder, LegPose p, float scale, Color color)
         {
             float angle = p.Swing;
-            float bend = 34 + 22 * p.Arm;
+            float bend = p.ElbowBend;
             // Approximate the ordinary run when blending out the custom arm tracks.
             angle = angle * Pose.ArmWeight + (p.Arm * 44 - 8) * (1 - Pose.ArmWeight);
             bend = bend * Pose.ArmWeight + 75 * (1 - Pose.ArmWeight);
