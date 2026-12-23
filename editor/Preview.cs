@@ -138,7 +138,7 @@ namespace HoldToSprint
         private int drag = -1;
         private int startY;
         private float startValue, fineStep;
-        private const int MarginX = 24;
+        private const int MarginX = 38;
         private float Step { get { return (Width - 2 * MarginX) / 16f; } }
         private float Y(float n) { return 13 + (Max - n) * (Height - 36) / (Max - Min); }
 
@@ -196,7 +196,7 @@ namespace HoldToSprint
             {
                 PointF p = points[i * 16];
                 g.FillEllipse(Brushes.White, p.X - 5, p.Y - 5, 10, 10);
-                using (var pen = new Pen(i == drag ? Stage.Accent : Color.FromArgb(35, 78, 119), 2))
+                using (var pen = new Pen(i == drag || Phase * 16 == i ? Stage.Accent : Color.FromArgb(35, 78, 119), 2))
                     g.DrawEllipse(pen, p.X - 5, p.Y - 5, 10, 10);
             }
         }

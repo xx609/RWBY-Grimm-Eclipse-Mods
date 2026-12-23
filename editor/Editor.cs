@@ -33,6 +33,8 @@ namespace HoldToSprint
 
         private sealed class NumberBox : NumericUpDown
         {
+            internal bool Typing { get { return UserEdit; } }
+
             internal bool CancelTyping()
             {
                 if (!UserEdit) return false;
@@ -46,8 +48,13 @@ namespace HoldToSprint
 
         protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
         {
-            if (keyData != (Keys.Control | Keys.Z)) return base.ProcessCmdKey(ref msg, keyData);
             NumberBox box = ActiveControl as NumberBox;
+            if ((keyData == Keys.Left || keyData == Keys.Right) && drag == null && (box == null || !box.Typing))
+            {
+                StepFrame(keyData == Keys.Left ? -1 : 1);
+                return true;
+            }
+            if (keyData != (Keys.Control | Keys.Z)) return base.ProcessCmdKey(ref msg, keyData);
             if (box != null && box.CancelTyping()) return true;
             if (drag != null) drag.Capture = false;
             if (undo.Count == 0) return true;
@@ -175,11 +182,12 @@ namespace HoldToSprint
                 {
                     trackIndex = index;
                     ShowTrack();
-                    key.Text = "Drag a point up or down";
                 });
             }
             Place(plot, 20, 511, 520, 148);
             plot.Edit = ChangeKey;
+            AddFrameButton(-1);
+            AddFrameButton(1);
 
             Caption("Movement", 564, 62, 370, 17, true);
             Parameter("HoldSeconds", "Hold delay (s)", 99, .05m, 1, 2);
@@ -277,12 +285,49 @@ namespace HoldToSprint
         {
             running = value;
             play.Text = running ? "Pause" : "Play";
+            UpdateKeyLabel();
+        }
+
+        private void AddFrameButton(int direction)
+        {
+            var button = new Button {
+                AccessibleName = direction < 0 ? "Previous frame" : "Next frame",
+                Text = direction < 0 ? "\u25C0" : "\u25B6",
+                Font = new Font("Segoe UI Symbol", 11, GraphicsUnit.Pixel),
+                FlatStyle = FlatStyle.Flat, ForeColor = Ink, BackColor = Color.White, Cursor = Cursors.Hand
+            };
+            button.FlatAppearance.BorderColor = Color.LightGray;
+            button.SetBounds(direction < 0 ? 3 : plot.Width - 29, plot.Height - 26, 26, 23);
+            button.Click += delegate { StepFrame(direction); };
+            plot.Controls.Add(button);
+        }
+
+        private void StepFrame(int direction)
+        {
+            Playback(false);
+            // Between keys, land on the first key in the requested direction.
+            float frame = stage.Phase * 16;
+            int next = direction > 0 ? (int)Math.Floor(frame) + 1 : (int)Math.Ceiling(frame) - 1;
+            Seek((next + 16) % 16 / 16f);
+        }
+
+        private void UpdateKeyLabel()
+        {
+            float frame = stage.Phase * 16;
+            if (running || frame != (int)frame)
+            {
+                key.Text = "Drag a point up or down";
+                return;
+            }
+            string value = plot.Curve.Sample(stage.Phase).ToString("F" + plot.DecimalPlaces, CultureInfo.InvariantCulture);
+            key.Text = "Key " + ((int)frame + 1) + "   /   " + value + (plot.DecimalPlaces == 0 ? "\u00b0" : "");
         }
 
         private void Seek(float phase)
         {
             stage.Phase = plot.Phase = phase;
             timeline.Value = (int)(phase * 1600);
+            if (!running) UpdateKeyLabel();
             stage.Invalidate();
             plot.Invalidate();
         }
@@ -303,6 +348,7 @@ namespace HoldToSprint
                 case 2: plot.Curve = s.FootPitch; break;
                 case 3: plot.Curve = s.ArmDrive; break;
             }
+            UpdateKeyLabel();
             plot.Invalidate();
         }
 
@@ -326,7 +372,6 @@ namespace HoldToSprint
             finally { loading = false; }
             draft = text;
             stage.Pose = value;
-            key.Text = "Drag a point up or down";
             ShowTrack();
             stage.Invalidate();
         }
@@ -373,7 +418,6 @@ namespace HoldToSprint
             Seek(i / 16f);
             string name = Names[trackIndex];
             string edited = value.ToString("F" + plot.DecimalPlaces, CultureInfo.InvariantCulture);
-            key.Text = "Key " + (i + 1) + "   /   " + edited + (plot.DecimalPlaces == 0 ? "\u00b0" : "");
             if (float.Parse(edited, CultureInfo.InvariantCulture) == plot.Curve.Sample(i / 16f)) return;
 
             // Convert a legacy distance row only on its first edit. Undo restores
@@ -410,6 +454,38 @@ namespace HoldToSprint
                 status.Text = "Saved to HoldToSprint.ini";
             }
             catch (Exception error) { MessageBox.Show(this, error.Message, "Cannot save"); }
+        }
+
+        private void TestFrameNavigation()
+        {
+            string original = draft;
+            Message message = new Message();
+            Action<int> checkFrame = delegate(int index)
+            {
+                if (running || stage.Phase != index / 16f || plot.Phase != stage.Phase ||
+                    timeline.Value != index * 100 || !key.Text.StartsWith("Key " + (index + 1) + "   /") ||
+                    draft != original || undo.Count != 0)
+                    throw new Exception("Frame navigation failed at key " + (index + 1));
+            };
+            Seek(3.5f / 16);
+            ProcessCmdKey(ref message, Keys.Right);
+            checkFrame(4);
+            Seek(3.5f / 16);
+            ProcessCmdKey(ref message, Keys.Left);
+            checkFrame(3);
+            for (int i = 0; i < 16; i++)
+            {
+                ProcessCmdKey(ref message, Keys.Right);
+                checkFrame((4 + i) % 16);
+            }
+            // PerformClick skips invisible controls in the headless editor test.
+            var click = typeof(Button).GetMethod("OnClick", System.Reflection.BindingFlags.Instance |
+                System.Reflection.BindingFlags.NonPublic);
+            Seek(0);
+            click.Invoke(plot.Controls[0], new object[] { EventArgs.Empty });
+            checkFrame(15);
+            click.Invoke(plot.Controls[1], new object[] { EventArgs.Empty });
+            checkFrame(0);
         }
 
         private void TestUndo()
@@ -486,6 +562,7 @@ namespace HoldToSprint
                         }
                         bitmap.Save(Path.Combine(root, "editor-preview.png"));
                     }
+                    form.TestFrameNavigation();
                     form.TestUndo();
                     form.fields["Lean"].Value = 27;
                     for (int i = 0; i < 4; i++)
