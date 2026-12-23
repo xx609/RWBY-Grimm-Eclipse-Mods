@@ -86,6 +86,49 @@ internal static class SprintTests
         Console.WriteLine("Tap, hold, speed, steering, release and interruption passed at 30, 60 and 144 fps.");
     }
 
+    private static void FieldOfView(Settings s)
+    {
+        foreach (int fps in new int[] { 30, 60, 144 })
+        {
+            var sprint = new Sprint();
+            float dt = 1f / fps;
+            float previous = 80;
+            for (int i = 0; i < fps * 3; i++)
+            {
+                sprint.Step(s, dt, true, true, 1, 12 * dt, 0);
+                float fov = sprint.FieldOfView(80);
+                Near(fov, 80 + 12 * sprint.Weight, "FOV follows sprint acceleration");
+                Check(fov >= previous && fov <= 92.0001f, "FOV increase");
+                previous = fov;
+            }
+            Near(previous, 92, "15 percent FOV");
+            Near(sprint.FieldOfView(60), 69, "changed FOV setting");
+            Near(sprint.FieldOfView(170), 179, "upper FOV limit");
+            for (int i = 0; i < fps; i++)
+            {
+                sprint.Step(s, dt, false, true, 1, 12 * dt, 0);
+                float fov = sprint.FieldOfView(80);
+                Near(fov, 80 + 12 * sprint.Weight, "FOV follows release");
+                Check(fov <= previous && fov >= 80, "FOV decrease");
+                previous = fov;
+            }
+            Near(previous, 80, "original FOV");
+            for (int i = 0; i < fps * 2; i++) sprint.Step(s, dt, true, true, 1, 0, 0);
+            Check(!sprint.WiderView, "blocked movement keeps normal FOV");
+            sprint.Step(s, dt, true, true, 1, 12 * dt, 0);
+            Check(sprint.FieldOfView(80) > 80 && sprint.FieldOfView(80) < 92, "smooth start after wall");
+            for (int i = 0; i < fps * 2; i++) sprint.Step(s, dt, true, true, 1, 12 * dt, 0);
+            sprint.Step(s, dt, false, false, 0, 0, 0);
+            Check(sprint.Weight == 0 && sprint.WiderView && sprint.FieldOfView(80) < 92, "smooth interruption");
+            for (int i = 0; i < fps; i++) sprint.Step(s, dt, false, false, 0, 0, 0);
+            Check(!sprint.WiderView, "interruption restores view");
+            for (int i = 0; i < fps * 3; i++) sprint.Step(s, dt, true, true, 1, 12 * dt, 0);
+            sprint.Reset();
+            Check(!sprint.WiderView, "reset restores view");
+        }
+        Console.WriteLine("Sprint FOV, live setting changes and smooth recovery passed at 30, 60 and 144 fps.");
+    }
+
     private static void Cycle(Settings s)
     {
         foreach (Track track in new Track[] { s.FootTravel, s.FootLift, s.FootPitch, s.ArmDrive, s.ElbowBend })
@@ -208,6 +251,7 @@ internal static class SprintTests
             Config();
             Input(s);
             Motion(s);
+            FieldOfView(s);
             Cycle(s);
             return 0;
         }

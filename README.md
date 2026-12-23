@@ -2,7 +2,9 @@
 
 Tap **Dodge** for the usual evade. Keep holding it and move to flow into a low sprint as the evade finishes. Release Dodge to ease back to running. The default bindings are **Left Shift**, **LB** on Xbox and **L1** on PlayStation. The plugin follows remaps, including changes made in Better Controller.
 
-The default sprint reaches **1.65 times regular running speed** with a 34° forward lean, trailing arms and a slight bank into turns. The game already accelerates its usual run when Dodge is held. This plugin replaces that speed adjustment and plays an original, editable stride. It leaves the initial dodge, cooldown, Ultimate combo and power-ups under the game's control.
+The field of view widens smoothly by **15%** at full sprint. For example, 80° becomes 92°. The camera follows **Accelerate** and **Ease out** and returns to your regular FOV when you stop or interrupt a sprint.
+
+The game already accelerates its usual run when Dodge is held. This plugin replaces that speed adjustment and plays an original, editable stride. It leaves the initial dodge, cooldown, Ultimate combo and power-ups under the game's control.
 
 ## Install on this PC
 

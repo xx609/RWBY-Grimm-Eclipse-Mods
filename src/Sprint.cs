@@ -6,14 +6,22 @@ namespace HoldToSprint
     // Supply one final multiplier, never multiply the result of the previous frame.
     internal sealed class Sprint
     {
-        private float held, ramp;
-        internal float Weight { get { return ramp * ramp * (3 - 2 * ramp); } }
+        private float held, ramp, viewRamp;
+        private static float Ease(float t) { return t * t * (3 - 2 * t); }
+        internal float Weight { get { return Ease(ramp); } }
+        internal bool Moving { get; private set; }
+        internal bool WiderView { get { return viewRamp > 0; } }
+        internal float FieldOfView(float normal)
+        {
+            return Math.Min(179f, normal * (1 + .15f * Ease(viewRamp)));
+        }
         internal float Phase { get; private set; }
         internal float Bank { get; private set; }
 
         internal void Reset()
         {
-            held = ramp = Phase = Bank = 0;
+            held = ramp = viewRamp = Phase = Bank = 0;
+            Moving = false;
         }
 
         internal float Step(Settings s, float dt, bool dodge, bool canRun, float inputSquared,
@@ -21,13 +29,17 @@ namespace HoldToSprint
         {
             // Count time during the initial dodge, but never replace its animation.
             held = dodge ? Math.Min(1, held + dt) : 0;
-            if (!canRun || inputSquared < s.StickThreshold * s.StickThreshold || dt <= 0)
-            {
-                ramp = Phase = Bank = 0;
-                return 1;
-            }
-            if (held >= s.HoldSeconds) ramp = Math.Min(1, ramp + dt / s.Acceleration);
+            if (!canRun || inputSquared < s.StickThreshold * s.StickThreshold || dt <= 0) ramp = 0;
+            else if (held >= s.HoldSeconds) ramp = Math.Min(1, ramp + dt / s.Acceleration);
             else ramp = Math.Max(0, ramp - dt / s.Release);
+
+            // Follow the sprint curve, but ease the camera back even when an
+            // action cancels the pose instantly or the player runs into a wall.
+            Moving = dt > 0 && distance >= .5f * dt && distance <= 40 * dt;
+            float target = Moving ? ramp : 0;
+            if (dt <= 0) viewRamp = 0;
+            else if (viewRamp < target) viewRamp = Math.Min(target, viewRamp + dt / s.Acceleration);
+            else viewRamp = Math.Max(target, viewRamp - dt / s.Release);
 
             if (ramp == 0)
             {

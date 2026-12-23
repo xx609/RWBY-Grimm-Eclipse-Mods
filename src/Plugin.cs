@@ -37,6 +37,8 @@ namespace HoldToSprint
         private Animation model;
         private SprintRig rig;
         private readonly Sprint sprint = new Sprint();
+        private Camera playerCamera, widenedCamera;
+        private float originalFov, appliedFov;
         private bool ownsSpeed;
         private bool focused = true;
         private Vector3 lastPosition;
@@ -91,19 +93,57 @@ namespace HoldToSprint
         // including when Animation has culled the model or the game pauses.
         private void Update()
         {
+            RestoreView();
             if (rig != null) rig.Restore();
             if (Time.realtimeSinceStartup >= nextCheck) Reload();
         }
 
         private void Release()
         {
+            RestoreView();
+            playerCamera = null;
             if (rig != null) rig.Restore();
             if (ownsSpeed && player != null) player.MovementSpeedModifier = 1;
             ownsSpeed = false;
             sprint.Reset();
         }
 
-        private void OnDisable() { Release(); }
+        private void OnEnable()
+        {
+            Camera.onPreCull += BeforeCamera;
+            Camera.onPostRender += AfterCamera;
+        }
+
+        private void OnDisable()
+        {
+            Camera.onPreCull -= BeforeCamera;
+            Camera.onPostRender -= AfterCamera;
+            Release();
+        }
+
+        // Widen only the player's render. Read the game's current setting each
+        // time so changes take effect immediately and the boost never stacks.
+        private void BeforeCamera(Camera camera)
+        {
+            if (camera != playerCamera || widenedCamera != null || camera.orthographic) return;
+            originalFov = camera.fieldOfView;
+            appliedFov = sprint.FieldOfView(originalFov);
+            widenedCamera = camera;
+            camera.fieldOfView = appliedFov;
+        }
+
+        private void AfterCamera(Camera camera)
+        {
+            if (camera == widenedCamera) RestoreView();
+        }
+
+        private void RestoreView()
+        {
+            if (widenedCamera != null && Mathf.Approximately(widenedCamera.fieldOfView, appliedFov))
+                widenedCamera.fieldOfView = originalFov;
+            widenedCamera = null;
+        }
+
         private void OnApplicationFocus(bool value)
         {
             focused = value;
@@ -161,20 +201,21 @@ namespace HoldToSprint
             // Read the bound action, not a particular key or controller button.
             // The game owns WasPressed, its dodge cooldown and the Ultimate combo.
             bool held = input.Dodge.IsPressed;
-            if (!held && !ownsSpeed) return;
+            if (!held && !ownsSpeed && !sprint.WiderView) return;
             bool free = player.IsGrounded && !player.InAction && !player.InLightAction &&
                 !player.IsHit && !player.IsTeamAttacking && !input.Interact.IsPressed &&
                 !input.Jump.WasPressed;
             float distance = delta.magnitude;
             float speed = sprint.Step(settings, Time.deltaTime, held, free,
                 input.Move.Vector.sqrMagnitude, distance, turn);
+            RWBYCamera view = sprint.WiderView ? game.PlayerCamera : null;
+            playerCamera = view != null && view.isActiveAndEnabled ? view.Camera : null;
 
             // PlayerCharacter.Update already applied its own gradual sprint. Replace
             // that multiplier for the next movement tick, leaving power-ups separate.
-            player.MovementSpeedModifier = speed;
+            if (held || ownsSpeed) player.MovementSpeedModifier = speed;
             ownsSpeed = held || sprint.Weight > 0;
-            if (sprint.Weight <= 0 || distance < .5f * Time.deltaTime || distance > 40 * Time.deltaTime)
-                return;
+            if (sprint.Weight <= 0 || !sprint.Moving) return;
 
             Animation animation = player.Animation;
             if (animation == null || !animation.isActiveAndEnabled) return;
