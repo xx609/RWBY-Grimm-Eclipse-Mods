@@ -5,7 +5,7 @@ using System.Runtime.Serialization;
 using BetterCombatRuby;
 using UnityEngine;
 
-internal static class RecoilTests
+internal static partial class RecoilTests
 {
     const BindingFlags Fields = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
     static readonly FieldInfo Activation = typeof(BaseCharacter).GetField("event_OnAbilityActivated", Fields);
@@ -125,7 +125,16 @@ internal static class RecoilTests
 
     public static int Main()
     {
-        try { StartupCommandTests.Run(typeof(BetterCombatRubyPlugin).Name); Settings(); Shots(); return 0; }
+        try
+        {
+            StartupCommandTests.Run(typeof(BetterCombatRubyPlugin).Name);
+            Settings();
+            Shots();
+            TaggedShots();
+            DashMovement();
+            UltimateDamage();
+            return 0;
+        }
         catch (Exception e) { Console.Error.WriteLine(e); return 1; }
     }
 }

@@ -6,7 +6,7 @@ using System.Runtime.CompilerServices;
 using UnityEngine;
 
 [assembly: AssemblyTitle("Better Combat Ruby")]
-[assembly: AssemblyVersion("0.1.2.0")]
+[assembly: AssemblyVersion("0.2.0.0")]
 [assembly: InternalsVisibleTo("RecoilTests")]
 
 // GVK discovers the global class with the same name as the plugin DLL.
@@ -38,9 +38,44 @@ namespace BetterCombatRuby
     public sealed class Driver : MonoBehaviour
     {
         private readonly Recoil recoil = new Recoil();
+        private readonly TaggedDash dash = new TaggedDash();
+
+        private static Ruby LocalRuby()
+        {
+            ApplicationManager app = gvkModAPI.ApplicationManager;
+            GameManager game = app != null && app.State is GameState_Main ? gvkModAPI.GameManager : null;
+            Ruby ruby = game == null ? null : game.LocalPlayer as Ruby;
+            return ruby != null && ruby.isActiveAndEnabled && game.AllowPlayerControl && ruby.IsAlive ? ruby : null;
+        }
+
+        private void OnEnable()
+        {
+            InControl.InputManager.OnUpdate += ReadShoot;
+        }
+
+        private void ReadShoot(ulong tick, float deltaTime)
+        {
+            if (!dash.Tagged || Time.timeScale == 0f) return;
+            Ruby ruby = LocalRuby();
+            if (ruby != null) dash.ReadShoot(ruby, gvkModAPI.ApplicationManager.PlayerInput);
+        }
+
+        private void LateUpdate()
+        {
+            dash.Bind(LocalRuby());
+            dash.Tick();
+        }
+
+        private void OnGUI()
+        {
+            if (dash.Tagged && Event.current.type == EventType.Repaint)
+                dash.DrawTag(gvkModAPI.PlayerCamera);
+        }
 
         private IEnumerator Start()
         {
+            if (!TaggedDash.Supported)
+                Debug.LogWarning("[Better Combat Ruby] Cannot access Ruby's ranged attacks. Tagged dash disabled.");
             if (!Recoil.Supported)
             {
                 Debug.LogWarning("[Better Combat Ruby] Cannot read the game's push speed. Recoil unchanged.");
@@ -64,17 +99,9 @@ namespace BetterCombatRuby
             while (true)
             {
                 yield return wait;
-                ApplicationManager app = gvkModAPI.ApplicationManager;
-                GameManager game = app != null && app.State is GameState_Main ? gvkModAPI.GameManager : null;
-                Ruby ruby = game == null ? null : game.LocalPlayer as Ruby;
-                if (ruby == null || !ruby.isActiveAndEnabled || !game.AllowPlayerControl)
-                {
-                    recoil.Bind(null);
-                    continue;
-                }
-
+                Ruby ruby = LocalRuby();
                 recoil.Bind(ruby);
-                if (!recoil.Shooting) continue;
+                if (!recoil.Shooting || dash.Moving) continue;
                 bool moved = recoil.Apply(ruby.transform.forward, multiplier, Time.fixedDeltaTime);
                 if (moved && !loggedPush)
                 {
@@ -86,8 +113,10 @@ namespace BetterCombatRuby
 
         private void OnDisable()
         {
+            InControl.InputManager.OnUpdate -= ReadShoot;
             StopAllCoroutines();
             recoil.Bind(null);
+            dash.Bind(null);
         }
     }
 

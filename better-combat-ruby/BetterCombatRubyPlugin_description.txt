@@ -1,3 +1,3 @@
-Adjust how far Ruby's shots push her back.
-This includes air shots and ranged finishers.
-Set RecoilMultiplier in BetterCombatRuby.ini.
+In solo play, hit an enemy with Ruby's third shot.
+Shoot again within 1.5s to dash and use a free 10% Crescendo.
+Adjust recoil in BetterCombatRuby.ini.

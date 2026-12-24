@@ -6,7 +6,7 @@ Three independent plugins for the Windows Steam version of **RWBY Grimm Eclipse 
 | --- | --- |
 | [Better Controller](better-controller/README.md) | Remap inputs with F7, update action icons and lock onto enemies. |
 | [Hold to Sprint](hold-to-sprint/README.md) | Hold Dodge to sprint and tune movement with SprintEditor. |
-| [Better Combat Ruby](better-combat-ruby/README.md) | Adjust the recoil on Ruby's ranged attacks. |
+| [Better Combat Ruby](better-combat-ruby/README.md) | Adjust ranged recoil and dash to a tagged enemy for a free, reduced-damage Crescendo in solo play. [Development paused](better-combat-ruby/README.md#resuming-development). |
 
 ## Turn plugins on or off
 

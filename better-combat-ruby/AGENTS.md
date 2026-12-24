@@ -2,12 +2,15 @@
 
 These instructions apply to `better-combat-ruby/`. Read `README.md` for player controls and setup. Keep Ruby-specific changes here. The sibling plugins Better Controller and Hold to Sprint also use `../shared/`.
 
+Development paused at v0.2.0. See [Resuming development](README.md#resuming-development) for the last verified build and outstanding gameplay checks.
+
 ## Adding combat features
 
 - Target the primary local `Ruby` during `GameState_Main` while player control is enabled. Follow game actions and ability events so remapped controls work.
 - Put each new mechanic in a focused class directly under `src/`. The build collects top-level `*.cs` files there. Use C# 3 and the game's Unity Mono libraries.
 - Keep the global `BetterCombatRubyPlugin` class and its static `Start()` and `Stop()` entry points for GVK. Handle repeated toggles, player replacement and scene transitions. Unsubscribe events and release temporary state on disable.
-- Keep feature switches independent. In `src/Plugin.cs`, the driver currently exits when recoil is unsupported or the multiplier is 1. When adding another feature, limit those checks to recoil so the new mechanic can still run.
+- Keep feature switches independent. In `src/Plugin.cs`, only the recoil coroutine exits when recoil is unsupported or the multiplier is 1. Keep tagged dash input, movement and cleanup independent of that coroutine.
+- For the solo tagged dash, match `event_OnHit` to the finisher projectile's direct attack. The auto-aim target can differ from the victim. Preserve the separate ability and hit IDs used by `DashUltimate` so the game's database lookups leave ordinary Crescendo casts unchanged.
 
 ## Recoil and settings
 
