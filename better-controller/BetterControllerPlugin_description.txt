@@ -1,4 +1,3 @@
-Press F7 or hold LB + RB (L1 + R1) in the main menu, Settings or pause menu.
-Remap, unbind or reset controller, keyboard and mouse controls. Apply & close saves changes.
-Action icons follow your keyboard, mouse and controller bindings.
-Default lock-on controls are LS click, G or middle click. Flick the right stick or scroll to switch.
+Remap, reset or unbind keys and buttons.
+Press F7 or hold both bumpers in a menu.
+Lock on with G, middle click or L3.

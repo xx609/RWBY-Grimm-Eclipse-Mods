@@ -1,2 +1,3 @@
-Hold your Dodge binding while moving to sprint after the dodge. Tap to dodge normally.
-Edit HoldToSprint.ini to tune speed, posture, arm swing and stride. Changes reload during play.
+Tap Dodge for a normal dodge.
+Hold it while moving to sprint afterward.
+Changes to HoldToSprint.ini apply in game.
