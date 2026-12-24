@@ -1,0 +1,27 @@
+# Better Combat Ruby
+
+These instructions apply to `better-combat-ruby/`. Read `README.md` for player controls and setup. Keep Ruby-specific changes here. The sibling plugins Better Controller and Hold to Sprint also use `../shared/`.
+
+## Adding combat features
+
+- Target the primary local `Ruby` during `GameState_Main` while player control is enabled. Follow game actions and ability events so remapped controls work.
+- Put each new mechanic in a focused class directly under `src/`. The build collects top-level `*.cs` files there. Use C# 3 and the game's Unity Mono libraries.
+- Keep the global `BetterCombatRubyPlugin` class and its static `Start()` and `Stop()` entry points for GVK. Handle repeated toggles, player replacement and scene transitions. Unsubscribe events and release temporary state on disable.
+- Keep feature switches independent. In `src/Plugin.cs`, the driver currently exits when recoil is unsupported or the multiplier is 1. When adding another feature, limit those checks to recoil so the new mechanic can still run.
+
+## Recoil and settings
+
+- `BasicRanged` and `FinalRanged` identify Shoot. Several melee abilities also play `ShootFX`. Preserve the distinction and stop extra recoil on interruption.
+- After `WaitForFixedUpdate`, read `m_smoothPushSpeed` and queue only the extra horizontal displacement through `BaseCharacter.Move`. The game already applies the original push and handles collisions and gravity.
+- Keep tuning in `BetterCombatRuby.ini`. The installer and plugin share `src/RecoilSettings.cs`. Preserve existing INI files when adding settings. Document new options and controls in `README.md`.
+- The newer project or installed INI wins on install, with ties going to the project. Check the reported multiplier. The runtime reads the installed INI at startup.
+
+## Build and verify
+
+Run from this directory in PowerShell 7.2+ with the .NET SDK and a GVK-enabled game installation.
+
+- Run `.\Build.ps1 -Test` for code changes. For local deployment, close RWBY and run `.\Build.ps1 -Test -Install`. Use `-GamePath` for a different folder containing `rwby-ge.exe`.
+- Preserve the user's GVK toggle and other startup commands. A missing startup line on an existing install can mean the user disabled the plugin.
+- Keep generated files in `build/` and `dist/`. Never install temporary game assemblies from `build/` or edit the game's managed DLLs for this plugin.
+- For movement changes, test normal play, cancellation and character switches. For recoil, compare 1× with the selected multiplier on open ground, in the air and on the finisher. Check `rwby-ge_Data\output_log.txt` for `[Better Combat Ruby]`.
+- Report headless tests and live gameplay checks separately. The Mono tests verify queued movement. Actual travel depends on the Unity scene and collisions.
