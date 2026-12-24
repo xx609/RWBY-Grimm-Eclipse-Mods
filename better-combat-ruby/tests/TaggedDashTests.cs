@@ -111,6 +111,7 @@ internal static partial class RecoilTests
         original.ID = "equipped";
         original.CoroutineName = "Crescendo";
         original.SpecialCost = 1;
+        original.CooldownSeconds = .6f;
         original.PrimaryAttack = Bare<Attack>();
         var hit = original.PrimaryAttack.HitInfo = Bare<HitInfo>();
         hit.ID = "base";
@@ -130,9 +131,11 @@ internal static partial class RecoilTests
             original.FullChargeTimeSeconds = ReferenceEquals(secondary, null) ? 0f : .3f;
             hit.baseDamage = ReferenceEquals(secondary, null) ? 600f : 260f;
             float before = hit.baseDamage;
-            AbilityData copy = cast.Prepare(original, database);
+            AbilityData copy = cast.Prepare(original, database, RecoilSettings.DefaultDashRecoveryMultiplier);
             Check(ReferenceEquals(database.AbilityDataDatabase.Find(copy.ID), copy), "Cast ID missing");
             Check(copy.SpecialCost == 0 && original.SpecialCost == 1 && copy.CoroutineName == "Crescendo", "Cost or ability changed");
+            Near(copy.CooldownSeconds, .15f, "Dash recovery");
+            Near(database.AbilityDataDatabase.Find(original.ID).CooldownSeconds, .6f, "Paid recovery during dash");
             Near(copy.FullChargeTimeSeconds, original.FullChargeTimeSeconds, "Wrong ultimate variant");
             string id = copy.PrimaryAttack.HitInfo.ID;
             Near(database.HitInfo.Find(id).baseDamage, before * .1f, "Primary damage");
@@ -144,11 +147,15 @@ internal static partial class RecoilTests
             Near(final.HitInfo.baseDamage, 400f, "Paid final hit was modified");
             cast.Release();
             cast.Release();
+            Near(database.AbilityDataDatabase.Find(original.ID).CooldownSeconds, .6f, "Paid recovery after dash");
             Check(ReferenceEquals(database.AbilityDataDatabase.Find(copy.ID), null) &&
                 ReferenceEquals(database.HitInfo.Find(id), null), "Temporary entries survived cleanup");
             Check(destroyed.Count == (ReferenceEquals(secondary, final) ? 5 : 3), "Leaked temporary assets");
             destroyed.Clear();
         }
-        Console.WriteLine("Free Crescendo, 10% single and multi-hit damage, normal cast isolation and cleanup passed.");
+        Near(cast.Prepare(original, database, .5f).CooldownSeconds, .3f, "Custom dash recovery");
+        cast.Release();
+        Near(original.CooldownSeconds, .6f, "Custom recovery changed the equipped ultimate");
+        Console.WriteLine("Free Crescendo, 10% single and multi-hit damage, shorter recovery, normal cast isolation and cleanup passed.");
     }
 }

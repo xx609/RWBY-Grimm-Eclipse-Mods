@@ -1,8 +1,8 @@
 # Better Combat Ruby
 
-**Development paused · v0.2.0 · 24 December 2026**
+**Development paused · v0.2.1 · 24 December 2026**
 
-The player tested the tagged dash and confirmed that the basic sequence works. The prototype remains installed. [Resume with the gameplay checks](#resuming-development) before changing the animation or tuning.
+The player confirmed the basic tagged dash sequence in v0.2.0. Version 0.2.1 shortens the dash follow-up's recovery. [Resume with the gameplay checks](#resuming-development) to assess the new timing in play.
 
 Ruby's **Shoot** action (RT by default) applies the configured backward push on the ground and in the air, including the ranged finisher. Remapped Shoot controls work automatically. Only the primary local Ruby is affected.
 
@@ -16,11 +16,14 @@ Use **Shoot** again within **1.5 seconds of impact**. Ruby fires behind her, das
 
 The tag disappears on use, expiry or target death. If Ruby gets hit during the dash, loses control or cannot reach the enemy, the follow-up stops. After expiry, Shoot starts the normal combo. This prototype uses the game's shooting and ultimate animations. The follow-up is disabled when other players are connected because their games would not recognize its temporary damage records.
 
-## Adjust recoil
+## Adjust recoil and dash recovery
 
-Close RWBY, edit `BetterCombatRuby.ini` in the project and run `.\Build.ps1 -Install`. The installer prints the active multiplier. Use `1` for the original push, `1.5` for 50% more or `3` for triple recoil. Supported values range from 1 to 4.
+Close RWBY, edit `BetterCombatRuby.ini` in the project and run `.\Build.ps1 -Install`. The installer prints both active settings.
 
-You can also edit `rwby-ge_Data\Plugins\BetterCombatRuby.ini` directly and restart the game. On install, the most recently edited INI wins. The installer checks the value before copying files. The plugin falls back to 1.5 if the game file is missing or invalid at startup.
+- `RecoilMultiplier` ranges from 1 to 4. Use `1` for the original push, `1.5` for 50% more or `3` for triple recoil.
+- `DashRecoveryMultiplier=0.25` cuts the wait after the free Crescendo from **0.60 to 0.15 seconds**. Use `0` to remove this extra wait or `1` to restore the full wait. The windup, hit sequence and regular ultimate are unchanged. Older INI files default to `0.25`.
+
+You can also edit `rwby-ge_Data\Plugins\BetterCombatRuby.ini` directly and restart the game. On install, the most recently edited INI wins. The installer checks both values before copying files. At startup the plugin falls back to 1.5 for missing or invalid recoil and 0.25 for missing or invalid dash recovery.
 
 For a quick comparison, stand still on open ground, tap Shoot, then try a full combo and a jump shot. Walls can limit actual travel. Check `rwby-ge_Data\output_log.txt` for `[Better Combat Ruby]` to see the startup value and confirmation when the game first receives extra movement.
 
@@ -49,14 +52,14 @@ The headless tests use the game's Mono runtime to exercise ability events, tag t
 ### Verified at the pause
 
 - **Build and install** — `.\Build.ps1 -Test -Install` passed. The installed plugin kept `RecoilMultiplier=3` and the existing GVK startup commands.
-- **Headless tests** — The Mono tests covered direct and critical hits, splash and chain exclusion, single use, the 1.5-second cutoff, movement requests, character replacement and cleanup. They verified the free cast's damage records for single-hit and upgraded Crescendo and checked that the paid version kept its cost and damage.
+- **Headless tests** — The Mono tests covered direct and critical hits, splash and chain exclusion, single use, the 1.5-second cutoff, movement requests, character replacement and cleanup. They verified the free cast's damage and shorter recovery for single-hit and upgraded Crescendo and checked that the paid version kept its cost, damage and recovery.
 - **Live play** — The solo tutorial log confirmed plugin startup, extra recoil and a direct finisher hit. The player separately confirmed basic functionality. The exact damage and meter behavior still need an in-game comparison.
 
 ### Next gameplay checks
 
 1. Run `.\Build.ps1 -Test` from this folder. In solo play, choose a Grimm that can survive the full three-shot combo. A lethal finisher gives Ruby no target to dash to.
 2. With several enemies nearby, confirm only the directly struck enemy shows **TAG**. Let the timer expire and verify the next Shoot starts a normal combo. Repeat with a fresh tag and use Shoot just before expiry. Check both taps and held Shoot.
-3. Start with an empty ultimate meter. Confirm Ruby fires backward, reaches the marked enemy's front and casts once. Compare each hit against a paid Crescendo with the same upgrades and damage multiplier. Check for 10% damage and no meter spent, then verify the next paid cast works normally.
+3. Start with an empty ultimate meter. Confirm Ruby fires backward, reaches the marked enemy's front and casts once. Compare each hit against a paid Crescendo with the same upgrades and damage multiplier. Check for 10% damage and no meter spent. Try moving or attacking after the last hit. At default settings Ruby should regain control about 0.45 seconds sooner after the dash. Verify the next paid cast still has its full recovery.
 4. Check moving enemies, walls, air shots, interruptions, target death, character changes and plugin toggles. Repeat at 1× and 3× recoil. Check `rwby-ge_Data\output_log.txt` for `[Better Combat Ruby]` during the run. The plugin logs the first tag and the first free cast separately.
 
 The more elaborate animation is deferred. The optional local reference `dash-attack-reference.mp4` is ignored by Git.

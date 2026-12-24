@@ -59,13 +59,15 @@ namespace BetterCombatRuby
             return attack;
         }
 
-        internal AbilityData Prepare(AbilityData equipped, GameplayDatabase database)
+        internal AbilityData Prepare(AbilityData equipped, GameplayDatabase database, float recoveryMultiplier)
         {
             abilities = (List<AbilityData>)database.AbilityDataDatabase.GetData();
             hits = (List<HitInfo>)database.HitInfo.GetData();
             Ability = Copy(equipped);
             Ability.ID = "BetterCombatRuby.Dash." + equipped.ID + "." + Ability.GetInstanceID();
             Ability.SpecialCost = 0;
+            // The game waits this long after Crescendo finishes all its hits.
+            Ability.CooldownSeconds *= recoveryMultiplier;
             Ability.PrimaryAttack = CopyAttack(equipped.PrimaryAttack);
             // Upgraded Crescendo uses the primary twice and the secondary once.
             Ability.SecondaryAttack = ReferenceEquals(equipped.SecondaryAttack, equipped.PrimaryAttack)

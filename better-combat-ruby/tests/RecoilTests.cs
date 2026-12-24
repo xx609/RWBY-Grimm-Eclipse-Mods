@@ -113,6 +113,17 @@ internal static partial class RecoilTests
         string file = Path.Combine(Path.GetDirectoryName(typeof(RecoilTests).Assembly.Location), "test.ini");
         File.WriteAllText(file, "# Settings\n RecoilMultiplier = 1.75\n");
         Near(RecoilSettings.ReadMultiplier(file), 1.75f, "Custom setting");
+        Near(RecoilSettings.ReadDashRecoveryMultiplier(file), .25f, "Dash recovery with an older INI");
+        File.WriteAllText(file, "DashRecoveryMultiplier = 0.5\nRecoilMultiplier=1");
+        Near(RecoilSettings.ReadDashRecoveryMultiplier(file), .5f, "Custom dash recovery");
+        Near(RecoilSettings.ReadMultiplier(file), 1f, "Independent recoil");
+        foreach (string invalid in new string[] { "-0.01", "1.01", "NaN", "abc" })
+        {
+            File.WriteAllText(file, "DashRecoveryMultiplier=" + invalid);
+            try { RecoilSettings.ReadDashRecoveryMultiplier(file); }
+            catch (FormatException) { continue; }
+            throw new Exception("Accepted dash recovery " + invalid);
+        }
         foreach (string invalid in new string[] { "0", "4.01", "NaN", "abc" })
         {
             File.WriteAllText(file, "RecoilMultiplier=" + invalid);
@@ -120,7 +131,7 @@ internal static partial class RecoilTests
             catch (FormatException) { continue; }
             throw new Exception("Accepted " + invalid);
         }
-        Console.WriteLine("Recoil settings passed.");
+        Console.WriteLine("Recoil and dash recovery settings passed.");
     }
 
     public static int Main()

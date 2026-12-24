@@ -25,6 +25,7 @@ namespace BetterCombatRuby
             get { return ShotTag.Supported && Loadout != null && PushDirection != null &&
                 ShootFX != null && FireBullet != null && RevertHitState != null; }
         }
+        internal float RecoveryMultiplier = RecoilSettings.DefaultDashRecoveryMultiplier;
         internal bool Tagged { get { return !ReferenceEquals(tag.Enemy, null); } }
         internal bool Moving { get { return !ReferenceEquals(target, null); } }
         private bool Casting { get { return !ReferenceEquals(ultimate.Ability, null); } }
@@ -187,7 +188,7 @@ namespace BetterCombatRuby
             player.transform.forward = -back;
             // Starting the ability directly skips PlayerCharacter.Update's
             // Special button meter deduction and keeps the normal cast lifecycle.
-            AbilityData ability = ultimate.Prepare(special, gvkModAPI.GameplayDatabase);
+            AbilityData ability = ultimate.Prepare(special, gvkModAPI.GameplayDatabase, RecoveryMultiplier);
             player.UseAbility(ability, target, null);
             // The local UseAbility callback ends movement synchronously.
             if (Moving) { Reset(); return; }

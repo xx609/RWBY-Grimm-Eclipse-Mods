@@ -42,6 +42,7 @@ function Install-RubyPlugin([string]$DataFolder, [string]$SettingsFile) {
         $files += $ini
     }
     $multiplier = [BetterCombatRuby.RecoilSettings]::ReadMultiplier($settingsToUse)
+    $null = [BetterCombatRuby.RecoilSettings]::ReadDashRecoveryMultiplier($settingsToUse)
     foreach ($file in $files) {
         $target = Join-Path $destination $file
         $source = if ($file -eq $ini) { $SettingsFile } else { Join-Path $plugins.FullName $file }
@@ -67,8 +68,9 @@ if ($Test) {
 if ($Install) {
     if (Get-Process -Name 'rwby-ge' -ErrorAction SilentlyContinue) { throw 'Close RWBY before installing.' }
     $activeMultiplier = Install-RubyPlugin $data (Join-Path $PSScriptRoot $ini)
+    $activeRecovery = [BetterCombatRuby.RecoilSettings]::ReadDashRecoveryMultiplier((Join-Path $data "Plugins\$ini"))
     Write-Host "Installed Better Combat Ruby in $data\Plugins"
-    Write-Host "RecoilMultiplier=$activeMultiplier ($data\Plugins\$ini)"
+    Write-Host "RecoilMultiplier=$activeMultiplier, DashRecoveryMultiplier=$activeRecovery ($data\Plugins\$ini)"
     if ((Get-FileHash -LiteralPath (Join-Path $PSScriptRoot $ini)).Hash -ne
         (Get-FileHash -LiteralPath (Join-Path $data "Plugins\$ini")).Hash) {
         Write-Host "Kept the newer game settings. Save the project INI again to apply it on the next install."

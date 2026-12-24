@@ -6,7 +6,7 @@ using System.Runtime.CompilerServices;
 using UnityEngine;
 
 [assembly: AssemblyTitle("Better Combat Ruby")]
-[assembly: AssemblyVersion("0.2.0.0")]
+[assembly: AssemblyVersion("0.2.1.0")]
 [assembly: InternalsVisibleTo("RecoilTests")]
 
 // GVK discovers the global class with the same name as the plugin DLL.
@@ -72,15 +72,23 @@ namespace BetterCombatRuby
 
         private IEnumerator Start()
         {
+            string path = Path.Combine(Path.Combine(Application.dataPath, "Plugins"), "BetterCombatRuby.ini");
             if (!TaggedDash.Supported)
                 Debug.LogWarning("[Better Combat Ruby] Cannot access Ruby's ranged attacks. Tagged dash disabled.");
+            else
+            {
+                try { dash.RecoveryMultiplier = RecoilSettings.ReadDashRecoveryMultiplier(path); }
+                catch (Exception error)
+                {
+                    Debug.LogWarning("[Better Combat Ruby] Using default dash recovery. " + error.Message);
+                }
+            }
             if (!Recoil.Supported)
             {
                 Debug.LogWarning("[Better Combat Ruby] Cannot read the game's push speed. Recoil unchanged.");
                 yield break;
             }
 
-            string path = Path.Combine(Path.Combine(Application.dataPath, "Plugins"), "BetterCombatRuby.ini");
             float multiplier = RecoilSettings.DefaultMultiplier;
             try { multiplier = RecoilSettings.ReadMultiplier(path); }
             catch (Exception error)
