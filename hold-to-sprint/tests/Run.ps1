@@ -3,7 +3,7 @@ $ErrorActionPreference = 'Stop'
 $mono = Join-Path (Split-Path $Managed) 'Mono'
 $hostExe = New-MonoTestHost $Build
 $tests = Join-Path $Build 'SprintTests.exe'
-& dotnet $Compiler /nologo /noconfig /nostdlib+ /langversion:3 @References "/reference:$Plugin" "/out:$tests" "$PSScriptRoot\SprintTests.cs" $startupTests
+& dotnet $Compiler /nologo /noconfig /nostdlib+ /langversion:3 @References "/reference:$Plugin" "/out:$tests" "$PSScriptRoot\SprintTests.cs"
 if ($LASTEXITCODE -ne 0) { throw 'Test compilation failed.' }
 & $hostExe $mono $Managed (Split-Path $Plugin) $tests
 if ($LASTEXITCODE -ne 0) { throw "Mono tests failed ($LASTEXITCODE)." }
@@ -26,7 +26,11 @@ Add-Type -Path (Join-Path $project 'editor\Installer.cs')
 [HoldToSprint.Installer]::Apply($project, $mock, $true) | Out-Null
 [HoldToSprint.Installer]::Apply($project, $mock, $false)
 [HoldToSprint.Installer]::Apply($project, $mock, $false)
-$expected = $before + '/loadPlugin HoldToSprintPlugin.dll'
+# With original GVK the editor leaves activation to the Plugins menu.
+$expected = $before
+if ($initialHash -ne '39C0AF373499E12356C32CCE649E20EB538CFC5010905DAF05BC22655D2FBD53') {
+    $expected = $before + '/loadPlugin HoldToSprintPlugin.dll'
+}
 if (([IO.File]::ReadAllLines($commands) -join '|') -cne ($expected -join '|')) { throw 'Startup command install failed.' }
 if ([IO.File]::ReadAllText((Join-Path $plugins 'HoldToSprint.project')) -cne (Join-Path $project 'HoldToSprint.ini')) {
     throw 'The project settings file was not linked.'

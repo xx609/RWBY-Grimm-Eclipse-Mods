@@ -20,12 +20,10 @@ public static class BetterCombatRubyPlugin
         GameObject root = new GameObject("Better Combat Ruby");
         UnityEngine.Object.DontDestroyOnLoad(root);
         driver = root.AddComponent<BetterCombatRuby.Driver>();
-        StartupCommands.Save(true);
     }
 
     public static void Stop()
     {
-        StartupCommands.Save(false);
         if (driver == null) return;
         driver.enabled = false;
         UnityEngine.Object.Destroy(driver.gameObject);

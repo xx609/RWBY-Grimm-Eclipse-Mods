@@ -2,27 +2,18 @@ using System;
 using System.IO;
 using System.Text;
 using System.Text.RegularExpressions;
-using UnityEngine;
 
-// Each DLL embeds this class. GVK discovers disabled DLLs in Plugins
-// and uses StartUpCommands.txt to decide which ones to start on launch.
-internal static class StartupCommands
+// Used both in game and by the installer. GVK identifies the DLL by its
+// filename, which can differ from the assembly name and the menu label.
+public static class StartupCommands
 {
-    private static readonly string Name = typeof(StartupCommands).Assembly.GetName().Name;
-
-    // Only GVK's explicit Start/Stop callbacks change the saved choice.
-    // Unity also runs OnDisable during shutdown, when the choice must stay put.
-    internal static void Save(bool enabled)
+    public static void Update(string path, string filename, bool enabled)
     {
-        try { Update(Path.Combine(Application.dataPath, "StartUpCommands.txt"), enabled); }
-        catch (Exception error)
-        {
-            Debug.LogWarning("[" + Name + "] Could not save startup choice. " + error.Message);
-        }
-    }
+        if (string.IsNullOrEmpty(filename) || Path.GetFileName(filename) != filename ||
+            !filename.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) ||
+            filename.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+            throw new ArgumentException("Expected a plugin DLL filename.", "filename");
 
-    internal static void Update(string path, bool enabled)
-    {
         bool exists = File.Exists(path);
         Encoding encoding = new UTF8Encoding(false, true);
         string text = "";
@@ -35,8 +26,8 @@ internal static class StartupCommands
             }
         }
 
-        string command = "/loadPlugin " + Name + ".dll";
-        var load = new Regex(@"^[ \t]*/?loadPlugin[ \t]+" + Regex.Escape(Name) + @"(?:\.dll)?[ \t]*(?:\r?\n|\z)",
+        string command = "/loadPlugin " + filename;
+        var load = new Regex(@"^[ \t]*/?loadPlugin[ \t]+" + Regex.Escape(Path.GetFileNameWithoutExtension(filename)) + @"(?:\.dll)?[ \t]*(?:\r?\n|\z)",
             RegexOptions.Multiline | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         MatchCollection matches = load.Matches(text);
         if (enabled && matches.Count == 1 && matches[0].Value.Trim() == command && HasCommandPrefix(text)) return;

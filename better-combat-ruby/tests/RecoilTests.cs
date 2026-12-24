@@ -127,7 +127,6 @@ internal static partial class RecoilTests
     {
         try
         {
-            StartupCommandTests.Run(typeof(BetterCombatRubyPlugin).Name);
             Settings();
             Shots();
             TaggedShots();

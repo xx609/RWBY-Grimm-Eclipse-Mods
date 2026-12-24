@@ -3,7 +3,7 @@ using namespace System.Reflection.Metadata
 using namespace System.Reflection.Metadata.Ecma335
 using namespace System.Reflection.PortableExecutable
 
-# Dot-sourced by the three plugin builds. Keep generated files per project
+# Dot-sourced by the plugin builds. Keep generated files per project
 # so each plugin can be built and tested on its own.
 param([string]$ProjectRoot, [string]$GamePath)
 
@@ -11,7 +11,6 @@ $data = Join-Path $GamePath 'rwby-ge_Data'
 $managed = Join-Path $data 'Managed'
 $dist = Join-Path $ProjectRoot 'dist'
 $build = Join-Path $ProjectRoot 'build'
-$startupTests = Join-Path $PSScriptRoot 'StartupCommandTests.cs'
 
 # GVK 1.9.0c has out-of-range parameter names, which Roslyn rejects (CS0570).
 # Omit only invalid names for the compiler and the reflection-based loader
@@ -55,11 +54,8 @@ $sdk = dotnet --list-sdks | Select-Object -Last 1
 if ($sdk -notmatch '^(\S+) \[(.*)\]') { throw 'Install the .NET SDK to build RWBY plugins.' }
 $csc = Join-Path $Matches[2] "$($Matches[1])\Roslyn\bincore\csc.dll"
 $flags = @('/nologo','/noconfig','/nostdlib+','/langversion:3','/optimize+','/deterministic+','/warnaserror+')
-# Compile the shared source into each DLL, in the same order as local sources.
-$sources = @(
-    Get-ChildItem -LiteralPath (Join-Path $ProjectRoot 'src') -Filter '*.cs' -File
-    Get-Item -LiteralPath (Join-Path $PSScriptRoot 'StartupCommands.cs')
-) | Sort-Object Name | ForEach-Object FullName
+$sources = Get-ChildItem -LiteralPath (Join-Path $ProjectRoot 'src') -Filter '*.cs' -File |
+    Sort-Object Name | ForEach-Object FullName
 
 function New-MonoTestHost([string]$BuildFolder) {
     $hostExe = Join-Path $BuildFolder 'MonoTestHost.exe'

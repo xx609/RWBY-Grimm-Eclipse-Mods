@@ -18,12 +18,10 @@ public static class HoldToSprintPlugin
         GameObject root = new GameObject("Hold to Sprint");
         UnityEngine.Object.DontDestroyOnLoad(root);
         runner = root.AddComponent<HoldToSprint.Runner>();
-        StartupCommands.Save(true);
     }
 
     public static void Stop()
     {
-        StartupCommands.Save(false);
         if (runner == null) return;
         runner.enabled = false;
         UnityEngine.Object.Destroy(runner.gameObject);

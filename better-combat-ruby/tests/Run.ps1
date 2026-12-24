@@ -3,7 +3,7 @@ $ErrorActionPreference = 'Stop'
 $mono = Join-Path (Split-Path $Managed) 'Mono'
 $hostExe = New-MonoTestHost $Build
 $tests = Join-Path $Build 'RecoilTests.exe'
-& dotnet $Compiler /nologo /noconfig /nostdlib+ /langversion:3 @References "/reference:$Plugin" "/out:$tests" "$PSScriptRoot\RecoilTests.cs" "$PSScriptRoot\TaggedDashTests.cs" $startupTests
+& dotnet $Compiler /nologo /noconfig /nostdlib+ /langversion:3 @References "/reference:$Plugin" "/out:$tests" "$PSScriptRoot\RecoilTests.cs" "$PSScriptRoot\TaggedDashTests.cs"
 if ($LASTEXITCODE -ne 0) { throw 'Test compilation failed.' }
 # A disposable GVK layout with existing startup commands and no trailing newline.
 $data = Join-Path $Build 'install-test\rwby-ge_Data'

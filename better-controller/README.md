@@ -5,14 +5,12 @@ An in-game controller, keyboard and mouse editor with live action icons and an e
 ## Install once
 
 1. Close the game. In Steam, right-click **RWBY: Grimm Eclipse** and select **Manage → Browse local files**.
-2. Open `BetterController-1.4.1-GVK-1.9.0c-local.zip`. Drag its **rwby-ge_Data** folder into **RWBY_GE**, beside `rwby-ge.exe`. Merge the folders and replace the matching files.
+2. Open `BetterController-1.4.1.zip`. Drag its **rwby-ge_Data** folder into **RWBY_GE**, beside `rwby-ge.exe`. Merge the folders and replace the matching files.
 3. Launch normally. If **BetterController** is off, select it in **Mods → Mod Settings → More... → Plugins** to turn it on. Click **Key bindings** in the top right or press **F7**.
 
-In **Mods → Mod Settings → More... → Plugins**, click **BetterController** to switch it on or off. Reopen the menu to see the new state. **True** means on and **False** means off. The choice takes effect immediately and carries over to the next launch. Switching off restores the original controls and keeps your saved F7 layout for next time.
+In **Mods → Mod Settings → More... → Plugins**, click **BetterController** to switch it on or off. Reopen the menu to see the new state. **True** means on and **False** means off. Switching off restores the original controls and keeps your saved F7 layout for next time.
 
-**Use this local ZIP only with the GVK 1.9.0c installation it was built from.** It replaces `Managed\Assembly-CSharp.dll` to fix GVK losing the plugin filename at startup. It also includes the original as `Assembly-CSharp.dll.before-better-controller`. Keep the ZIP private because it contains game files.
-
-The plugin saves your choice by adding or removing its own line in `rwby-ge_Data\StartUpCommands.txt`. A ZIP built for a first install includes a snapshot of this file with Better Controller enabled. Keep your newer file if you have since changed any settings. Update ZIPs leave this file alone.
+Install [GVK Startup](../gvk-startup/README.md) separately to remember menu changes across launches. The controller ZIP contains only the plugin and its description. Older ZIPs marked `-local` include private game files and may overwrite startup choices.
 
 ## Unbind or reset controls
 
@@ -75,7 +73,6 @@ To restore defaults first, select **Reset all** and **Apply & close**. Close the
 
 1. Remove the Better Controller line from `StartUpCommands.txt`. If it is the only command you can delete the file.
 2. In `Plugins`, remove `BetterControllerPlugin.dll` and `BetterControllerPlugin_description.txt`.
-3. Keep the GVK fix if you use automatic loading for other plugins. To undo it, open `Managed`. If you have not replaced GVK or installed another assembly mod since, move `Assembly-CSharp.dll` out of the folder and rename `Assembly-CSharp.dll.before-better-controller` to `Assembly-CSharp.dll`.
 
 ## For developers
 
@@ -88,6 +85,6 @@ Use PowerShell 7.2 or later on Windows with the .NET SDK installed. The automate
 
 Pass `-GamePath 'D:\SteamLibrary\steamapps\common\RWBY_GE'` for a different Steam library. The build creates a ZIP and an unpacked folder in `dist`. Only `-Install` writes to the game directory.
 
-The package builder verifies the exact GVK assembly and backup. If the plugin DLL is already present, the builder treats this as an update and preserves its on/off state. The compiler uses a separate reference under `build\refs` with invalid parameter names cleared so Roslyn can read GVK's assembly. Keep compiler references and test files out of the game.
+If the plugin DLL is already present, the installer treats this as an update and preserves its on/off state. The compiler uses a separate reference under `build\refs` with invalid parameter names cleared so Roslyn can read GVK's assembly. Keep compiler references and test files out of the game.
 
-Tests run the extracted plugin with the game's Mono runtime. They check the stock layout, upgrades from older saves, swaps, special attack bindings, restoring defaults, simulated button input, target selection, stick flicks, camera heading and camera input filtering. The prompt tests cover the 14 action mappings, keyboard and controller changes on the same action, mouse buttons, key combinations and embedded icon coverage. A separate test runs GVK's startup parser with a test plugin and skips the Unity GUI in a disposable assembly copy. These tests leave Steam and your player profile alone.
+Tests run the extracted plugin with the game's Mono runtime. They check the stock layout, upgrades from older saves, swaps, special attack bindings, restoring defaults, simulated button input, target selection, stick flicks, camera heading and camera input filtering. The prompt tests cover the 14 action mappings, keyboard and controller changes on the same action, mouse buttons, key combinations and embedded icon coverage. These tests leave Steam and your player profile alone.

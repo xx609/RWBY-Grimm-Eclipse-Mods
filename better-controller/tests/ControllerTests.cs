@@ -322,7 +322,7 @@ internal static class ControllerTests
 
     static int Main()
     {
-        try { StartupCommandTests.Run(typeof(BetterControllerPlugin).Name); TestLayout(); TestGame(); TestCapture(); TestCamera(); TestPrompts(); TestDefaultsAndUnbind(); return 0; }
+        try { TestLayout(); TestGame(); TestCapture(); TestCamera(); TestPrompts(); TestDefaultsAndUnbind(); return 0; }
         catch (Exception ex) { Console.Error.WriteLine(ex); return 1; }
     }
 }

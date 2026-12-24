@@ -19,32 +19,15 @@ $description = 'BetterControllerPlugin_description.txt'
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot $description) -Destination $dist -Force
 Write-Host "Built $dll"
 
-# Build a personal, ready-to-merge folder. Only include explicitly listed files.
-# In particular, the compiler reference in build\refs must never ship.
-$repair = Join-Path $PSScriptRoot 'Repair-GvkStartup.ps1'
-$patched = & $repair -GamePath $GamePath
+# The controller package contains no game assemblies or saved startup choices.
 $startup = Join-Path $data 'StartUpCommands.txt'
 $updating = Test-Path -LiteralPath (Join-Path $plugins 'BetterControllerPlugin.dll')
 $files = [ordered]@{
-    'Managed/Assembly-CSharp.dll.before-better-controller' = "$patched.before-better-controller"
-    'Managed/Assembly-CSharp.dll' = $patched
     'Plugins/BetterControllerPlugin.dll' = $dll
     "Plugins/$description" = Join-Path $dist $description
 }
-# Only a first install needs a startup command. Update ZIPs must not
-# overwrite the player's toggles, even if they change after packaging.
-if (!$updating) {
-    $commands = Join-Path $build 'gvk-startup\StartUpCommands.txt'
-    $existing = if (Test-Path -LiteralPath $startup) { [IO.File]::ReadAllLines($startup) }
-    # GVK looks for a command within the first six characters of the file.
-    $lines = @('/loadPlugin BetterControllerPlugin.dll') + @(
-        $existing | Where-Object { $null -ne $_ -and $_ -notmatch '^\s*/?loadPlugin\s+BetterControllerPlugin(\.dll)?\s*$' }
-    )
-    [IO.File]::WriteAllLines($commands, [string[]]$lines)
-    $files['StartUpCommands.txt'] = $commands
-}
 $version = [Reflection.AssemblyName]::GetAssemblyName($dll).Version.ToString(3)
-$folder = Join-Path $dist "BetterController-$version-GVK-1.9.0c-local"
+$folder = Join-Path $dist "BetterController-$version"
 $zip = "$folder.zip"
 $archive = [IO.Compression.ZipArchive]::new([IO.File]::Create($zip), 'Create')
 try {
@@ -54,9 +37,6 @@ try {
 } finally { $archive.Dispose() }
 [IO.Compression.ZipFile]::ExtractToDirectory($zip, $folder, $true)
 $package = Join-Path $folder 'rwby-ge_Data'
-# A previous first-install build may have extracted this file into dist.
-$packagedStartup = Join-Path $package 'StartUpCommands.txt'
-if ($updating -and (Test-Path -LiteralPath $packagedStartup)) { Remove-Item -LiteralPath $packagedStartup }
 function Test-PackageFiles([string]$Directory) {
     foreach ($item in $files.GetEnumerator()) {
         $path = Join-Path $Directory $item.Key
@@ -66,7 +46,7 @@ function Test-PackageFiles([string]$Directory) {
     }
 }
 Test-PackageFiles $package
-Write-Host "Local package for this GVK installation only: $zip"
+Write-Host "Packaged $zip"
 
 if ($Test) {
     & (Join-Path $PSScriptRoot 'tests\Run.ps1') -Managed $managed -Build $build -Compiler $csc -Package $package -References $references
@@ -77,8 +57,13 @@ if ($Install) {
     foreach ($file in 'BetterControllerPlugin.dll', $description) {
         Copy-Item -LiteralPath (Join-Path $package "Plugins\$file") -Destination $plugins -Force
     }
-    & $repair -GamePath $GamePath -Install
-    if (!$updating) { Copy-Item -LiteralPath $packagedStartup -Destination $startup -Force }
+    if (!$updating) {
+        $existing = if (Test-Path -LiteralPath $startup) { [IO.File]::ReadAllLines($startup) }
+        $lines = @('/loadPlugin BetterControllerPlugin.dll') + @(
+            $existing | Where-Object { $null -ne $_ -and $_ -notmatch '^\s*/?loadPlugin\s+BetterControllerPlugin(\.dll)?\s*$' }
+        )
+        [IO.File]::WriteAllLines($startup, [string[]]$lines)
+    }
     Test-PackageFiles $data
     if ($updating) { Write-Host 'Better Controller updated. Your GVK plugin choices are unchanged.' }
     else { Write-Host 'Better Controller installed. Launch RWBY normally and press F7 in the main menu.' }

@@ -1,0 +1,3 @@
+Remembers plugin choices across launches.
+Leave this on to save menu changes.
+Turn it back on here to resume saving.

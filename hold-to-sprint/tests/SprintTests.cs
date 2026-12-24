@@ -247,7 +247,6 @@ internal static class SprintTests
     {
         try
         {
-            StartupCommandTests.Run(typeof(HoldToSprintPlugin).Name);
             Settings s = Settings.Defaults();
             Config();
             Input(s);

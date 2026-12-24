@@ -7,8 +7,8 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-# Controller installs the GVK startup repair used by the other two plugins.
-foreach ($project in 'better-controller', 'hold-to-sprint', 'better-combat-ruby') {
+# Install the loader fix before any of the optional gameplay plugins.
+foreach ($project in 'gvk-startup', 'better-controller', 'hold-to-sprint', 'better-combat-ruby') {
     Write-Host "Building $project"
     & (Join-Path $PSScriptRoot "$project\Build.ps1") -GamePath $GamePath -Test:$Test -Install:$Install
 }

@@ -8,15 +8,15 @@ The game already accelerates its usual run when Dodge is held. This plugin repla
 
 ## Install on this PC
 
-Built for the Windows Steam version of RWBY Grimm Eclipse 1.10.0r with GVK 1.9.0c. The existing Better Controller setup already has the GVK startup fix.
+Built for the Windows Steam version of RWBY Grimm Eclipse 1.10.0r with GVK 1.9.0c. Install [GVK Startup](../gvk-startup/README.md) separately for automatic loading and saved menu choices.
 
 1. Close RWBY. If you have the ZIP, extract it to its own folder first. Keep this folder where you want to edit the sprint.
 2. Open **SprintEditor.exe**, choose **Game setup** and check the folder containing **rwby-ge.exe**. Click **Install or update**.
 3. Launch the game normally. In a mission, move and hold Dodge. Let go, then try tapping Dodge and jumping to check the transitions.
 
-In **Mods → Mod Settings → More... → Plugins**, click **HoldToSprint** to switch it on or off. Reopen the menu to see the new state. **True** means on and **False** means off. The choice takes effect immediately and carries over to the next launch. Your sprint settings stay saved.
+In **Mods → Mod Settings → More... → Plugins**, click **HoldToSprint** to switch it on or off. Reopen the menu to see the new state. **True** means on and **False** means off. Your sprint settings stay saved.
 
-The installer copies the plugin and description into `rwby-ge_Data\Plugins` and writes a small `HoldToSprint.project` file pointing to this folder's settings. The first install enables the plugin. Switching it on or off adds or removes its own line in `rwby-ge_Data\StartUpCommands.txt`. Choose **Install or update** again after moving the project or rebuilding the plugin. Updates preserve your on/off choice.
+The installer copies the plugin and description into `rwby-ge_Data\Plugins` and writes a small `HoldToSprint.project` file pointing to this folder's settings. With GVK Startup, switching it on or off adds or removes its line in `rwby-ge_Data\StartUpCommands.txt`. Choose **Install or update** again after moving the project or rebuilding the plugin. Updates preserve your on/off choice.
 
 For a different Steam library, use **Browse** in **Game setup**. With an original, unpatched GVK 1.9.0c loader, use the load command in game after launch. That loader drops plugin filenames at startup.
 
