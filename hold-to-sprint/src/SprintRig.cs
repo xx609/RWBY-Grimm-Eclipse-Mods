@@ -44,8 +44,7 @@ namespace HoldToSprint
                 Blend(Calf, facing * Quaternion.Euler(-pose.Calf, 0, 0) * legBasis, weight);
                 Blend(Foot, facing * Quaternion.Euler(pose.Foot, sign * 4, 0) * legBasis, weight);
 
-                // Swing opposite the leg. Keep wrist, fingers and weapon attachments
-                // under the game's control and preserve each arm's axial rotation.
+                if (settings.ArmWeight == 0) return;
                 float swing = pose.Swing;
                 float armWeight = weight * settings.ArmWeight;
                 Aim(Shoulder, facing * Quaternion.Euler(-swing, 0, sign * 12) * Vector3.down, armWeight);
@@ -119,11 +118,29 @@ namespace HoldToSprint
             Quaternion facing = player.rotation;
             Quaternion back = Quaternion.LookRotation(Vector3.left, Vector3.forward);
             Quaternion legs = Quaternion.LookRotation(Vector3.right, Vector3.forward);
+            // Capture the animated chest before moving any of its parents.
+            // Local -X points up the torso. Tilt this axis into the custom lean
+            // without replacing the game's rotation around it.
+            Quaternion gameChest = chest.rotation;
+            Vector3 torsoUp = facing * Quaternion.Euler(lean, 0, bank) * Vector3.up;
+            Quaternion leanedChest = Quaternion.FromToRotation(gameChest * Vector3.left, torsoUp) * gameChest;
+            if (s.ArmWeight > 0)
+                leanedChest = Quaternion.Slerp(leanedChest,
+                    facing * Quaternion.Euler(lean, twist, bank) * back, s.ArmWeight);
+
+            // Both clavicles descend from Neck. Keep their shared frame so the
+            // support hand stays on the weapon when the custom torso banks.
+            Quaternion gameNeck = neck.rotation;
             // Spine also parents both thighs. Pose it before solving the leg chains.
             Blend(pelvis, facing * Quaternion.Euler(lean * .22f, -twist * .6f, 0) * back, weight);
             Blend(spine, facing * Quaternion.Euler(lean * .72f, -twist * .4f, bank * .4f) * back, weight);
-            Blend(chest, facing * Quaternion.Euler(lean, twist, bank) * back, weight);
-            Blend(neck, facing * Quaternion.Euler(lean * .62f, twist * .65f, bank * .8f) * back, weight);
+            chest.rotation = Quaternion.Slerp(gameChest, leanedChest, weight);
+            if (s.ArmWeight == 0) neck.rotation = gameNeck;
+            else
+            {
+                Blend(neck, facing * Quaternion.Euler(lean * .62f, twist * .65f, bank * .8f) * back, weight);
+                if (s.ArmWeight < 1) Blend(neck, gameNeck, 1 - s.ArmWeight);
+            }
             Blend(head, facing * Quaternion.Euler(lean * .22f, twist * .25f, bank * .5f) * back, weight);
 
             float length = (left.Upper + left.Lower + right.Upper + right.Lower) * .5f;

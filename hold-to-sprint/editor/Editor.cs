@@ -18,6 +18,7 @@ namespace HoldToSprint
         private int trackIndex, rateIndex = 1;
         private readonly TrackBar timeline = new TrackBar();
         private readonly Dictionary<string, NumericUpDown> fields = new Dictionary<string, NumericUpDown>();
+        private readonly List<Control> customArmControls = new List<Control>();
         private readonly Button play;
         private readonly Label status, key;
         private readonly Timer timer = new Timer();
@@ -114,13 +115,15 @@ namespace HoldToSprint
 
         private void Parameter(string name, string title, int y, decimal min, decimal max, int precision)
         {
-            Caption(title, 566, y + 3, 143, 13, false);
+            Label label = Caption(title, 566, y + 3, 143, 13, false);
             int scale = precision == 0 ? 1 : 100;
             var slider = new TrackBar { AutoSize = false, TickStyle = TickStyle.None, Minimum = (int)(min * scale),
                 Maximum = (int)(max * scale), SmallChange = 1, LargeChange = Math.Max(1, (int)((max - min) * scale / 10)) };
             Place(slider, 708, y, 152, 29);
             var number = new NumberBox { DecimalPlaces = precision, Minimum = min, Maximum = max, Increment = 1m / scale };
             fields.Add(name, Place(number, 866, y, 76, 25));
+            if (name == "ArmTrail" || name == "ArmSwing")
+                customArmControls.AddRange(new Control[] { label, slider, number });
             slider.Scroll += delegate
             {
                 BeginDrag(slider);
@@ -202,11 +205,11 @@ namespace HoldToSprint
             Parameter("StrideLength", "Stride length", 337, 3, 10, 2);
             Parameter("Lean", "Forward lean (deg)", 376, -Settings.BodyAngleLimit, Settings.BodyAngleLimit, 0);
             Parameter("TurnLean", "Turn lean (deg)", 415, -Settings.BodyAngleLimit, Settings.BodyAngleLimit, 0);
-            Parameter("ArmTrail", "Arm trail (deg)", 454, -Settings.LimbAngleLimit, Settings.LimbAngleLimit, 0);
-            Parameter("ArmSwing", "Arm swing (deg)", 493, -Settings.LimbAngleLimit, Settings.LimbAngleLimit, 0);
-            Parameter("ArmWeight", "Arm weight", 532, 0, 1, 2);
-            Parameter("HipBounce", "Hip bounce (x)", 571, 0, 1.5m, 2);
-            Parameter("Twist", "Shoulder twist (deg)", 610, -Settings.BodyAngleLimit, Settings.BodyAngleLimit, 0);
+            Parameter("HipBounce", "Hip bounce (x)", 454, 0, 1.5m, 2);
+            Parameter("Twist", "Body twist (deg)", 493, -Settings.BodyAngleLimit, Settings.BodyAngleLimit, 0);
+            Parameter("ArmWeight", "Custom arm weight", 532, 0, 1, 2);
+            Parameter("ArmTrail", "Arm trail (deg)", 571, -Settings.LimbAngleLimit, Settings.LimbAngleLimit, 0);
+            Parameter("ArmSwing", "Arm swing (deg)", 610, -Settings.LimbAngleLimit, Settings.LimbAngleLimit, 0);
 
             Reload();
             FormClosing += delegate(object sender, FormClosingEventArgs e)
@@ -338,6 +341,12 @@ namespace HoldToSprint
         private void ShowTrack()
         {
             var s = stage.Pose;
+            bool custom = s.ArmWeight > 0;
+            foreach (Control control in customArmControls) control.Enabled = custom;
+            tracks[4].Enabled = custom;
+            // Drive still affects the hips and spine with the game's arms.
+            tracks[3].Text = custom ? "Arm drive" : "Body drive";
+            if (!custom && trackIndex == 4) trackIndex = 3;
             plot.DecimalPlaces = trackIndex == 1 || trackIndex == 3 ? 2 : 0;
             for (int i = 0; i < tracks.Length; i++)
             {
@@ -516,8 +525,44 @@ namespace HoldToSprint
                 throw new Exception("Undo must restore the field and preview and stop at the initial state.");
         }
 
+        private void TestArmModes()
+        {
+            string original = draft;
+            fields["ArmWeight"].Value = 1;
+            trackIndex = 4;
+            ShowTrack();
+            fields["ArmWeight"].Value = 0;
+            if (tracks[4].Enabled || fields["ArmSwing"].Enabled || fields["ArmTrail"].Enabled ||
+                !tracks[3].Enabled || plot.Curve != stage.Pose.ArmDrive)
+                throw new Exception("Game arms must keep body drive and deactivate custom arm edits.");
+            Message message = new Message();
+            ProcessCmdKey(ref message, Keys.Control | Keys.Z);
+            if (!tracks[4].Enabled || !fields["ArmSwing"].Enabled || !fields["ArmTrail"].Enabled ||
+                stage.Pose.ArmWeight != 1)
+                throw new Exception("Undo must restore the custom arm controls.");
+            if (draft != original) ProcessCmdKey(ref message, Keys.Control | Keys.Z);
+            if (draft != original) throw new Exception("Arm mode change lost settings.");
+
+            for (int i = 0; i < 256; i++)
+            {
+                float phase = i / 256f;
+                var pose = new LegPose { Swing = i - 128, ElbowBend = 128 - i };
+                var left = Stage.SampleArm(phase, 0, 90, pose, true);
+                var right = Stage.SampleArm(phase, 0, -90, pose, false);
+                double angle = left.GripAngle * Math.PI / 180;
+                if (Math.Abs(right.Wrist.X - left.Wrist.X - .6 * Math.Sin(angle)) > .00001 ||
+                    Math.Abs(right.Wrist.Y - left.Wrist.Y - .6 * Math.Cos(angle)) > .00001)
+                    throw new Exception("The support hand moved off the shaft.");
+                var custom = Stage.SampleArm(phase, 1, 0, pose, true);
+                if (Math.Abs(custom.Elbow.X - .3 * Math.Sin(pose.Swing * Math.PI / 180)) > .00001 ||
+                    Math.Abs(custom.Wrist.Y - custom.Elbow.Y - .3) > .00001)
+                    throw new Exception("Full arm weight must follow the custom swing and bend.");
+            }
+        }
+
         private void TestAngleLimits()
         {
+            fields["ArmWeight"].Value = 1;
             foreach (int sign in new int[] { -1, 1 })
             {
                 fields["Lean"].Value = fields["TurnLean"].Value = fields["Twist"].Value = sign * 90;
@@ -572,6 +617,8 @@ namespace HoldToSprint
                     }
                     form.TestFrameNavigation();
                     form.TestUndo();
+                    form.TestArmModes();
+                    form.fields["ArmWeight"].Value = 1;
                     form.fields["Lean"].Value = 27;
                     for (int i = 0; i < form.tracks.Length; i++)
                     {

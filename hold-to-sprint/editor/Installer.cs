@@ -69,8 +69,8 @@ namespace HoldToSprint
             if (manual) return "Installed. This GVK build needs /loadPlugin HoldToSprintPlugin.dll after each launch.";
             if (updating)
                 return old.Length == keep.Count
-                    ? "Updated. Hold to Sprint is still off. Turn it on in the GVK Plugins menu."
-                    : "Updated. Hold to Sprint is still on.";
+                    ? "Updated. Hold to Sprint is currently off. Turn it on in the GVK Plugins menu."
+                    : "Updated.";
 
             // GVK checks the first six characters for a command.
             string load = "/loadPlugin " + Plugin;

@@ -57,16 +57,60 @@ namespace HoldToSprint
             Disk(g, knee, 4, BackColor);
         }
 
-        private void Arm(Graphics g, PointF shoulder, LegPose p, float scale, Color color)
+        internal struct ArmPose
         {
-            float angle = p.Swing;
-            float bend = p.ElbowBend;
-            // Approximate the ordinary run when blending out the custom arm tracks.
-            angle = angle * Pose.ArmWeight + (p.Arm * 44 - 8) * (1 - Pose.ArmWeight);
-            bend = bend * Pose.ArmWeight + 75 * (1 - Pose.ArmWeight);
-            PointF elbow = End(shoulder, angle, .3f * scale);
-            PointF wrist = End(elbow, angle + bend, .3f * scale);
-            Link(g, shoulder, elbow, 14, color);
+            internal PointF Shoulder, Elbow, Wrist;
+            internal float GripAngle;
+        }
+
+        // The game supplies character-specific arm poses. Approximate a two-handed
+        // carry in leg lengths, with both grips on the same rigid shaft.
+        internal static ArmPose SampleArm(float phase, float weight, float twist, LegPose p, bool left)
+        {
+            float cycle = phase * 2 * (float)Math.PI;
+            float turn = (float)Math.Sin(cycle);
+            float pitch = (float)Math.Cos(cycle);
+            float shaft = 60 + 4 * pitch;
+            PointF rear = new PointF(-.555f + .018f * turn, .035f + .025f * pitch);
+            PointF grip = left ? rear : End(rear, shaft, .60f);
+            float offset = -.075f + .03f * turn;
+            float x = left ? offset : -offset;
+            float dx = grip.X - x;
+            float reach = (float)Math.Sqrt(dx * dx + grip.Y * grip.Y);
+            float halfBend = (float)Math.Acos(Math.Min(1, reach / .60f)) / Rad;
+            float upper = (float)Math.Atan2(dx, grip.Y) / Rad - halfBend;
+            float lower = upper + 2 * halfBend;
+
+            // At full sprint the plugin sets the forearm direction after the
+            // shoulder, so account for the upper arm's turn before blending it.
+            float swing = Turn(upper, p.Swing) * weight;
+            float forearm = lower + swing;
+            forearm += Turn(forearm, p.Swing + p.ElbowBend) * weight;
+            float custom = (left ? 1 : -1) * .16f * (float)Math.Sin(.65f * twist * Rad);
+            ArmPose arm;
+            arm.Shoulder = new PointF(x + (custom - x) * weight, 0);
+            arm.Elbow = End(arm.Shoulder, upper + swing, .30f);
+            arm.Wrist = End(arm.Elbow, forearm, .30f);
+            arm.GripAngle = shaft + forearm - lower;
+            return arm;
+        }
+
+        private static float Turn(float from, float to)
+        {
+            float delta = (to - from) % 360;
+            return delta > 180 ? delta - 360 : delta < -180 ? delta + 360 : delta;
+        }
+
+        private static PointF Project(PointF origin, PointF point, float scale)
+        {
+            return new PointF(origin.X + point.X * scale, origin.Y + point.Y * scale);
+        }
+
+        private void Arm(Graphics g, PointF chest, ArmPose arm, float scale, Color color)
+        {
+            PointF elbow = Project(chest, arm.Elbow, scale);
+            PointF wrist = Project(chest, arm.Wrist, scale);
+            Link(g, Project(chest, arm.Shoulder, scale), elbow, 14, color);
             Link(g, elbow, wrist, 11, color);
             Disk(g, wrist, 7, color);
             Disk(g, elbow, 3, BackColor);
@@ -100,20 +144,26 @@ namespace HoldToSprint
             float twist = (l.Arm - r.Arm) * Pose.Twist * .5f;
             PointF hip = new PointF(x, floor - scale * (h + .15f));
             PointF chest = End(End(hip, 180 - .72f * lean, .31f * scale), 180 - lean, .29f * scale);
-            PointF neck = End(chest, 180 - lean * .62f, scale * .12f);
+            float neckLean = 12 + (lean * .62f - 12) * Pose.ArmWeight;
+            PointF neck = End(chest, 180 - neckLean, scale * .12f);
             PointF head = End(neck, 180 - lean * .22f, scale * .13f);
-            float offset = (float)Math.Sin(twist * Rad) * scale * .16f;
-            Leg(g, hip, r, scale, Distant);
-            Arm(g, new PointF(chest.X - offset, chest.Y), r, scale, Distant);
+            ArmPose left = SampleArm(Phase, Pose.ArmWeight, twist, l, true);
+            ArmPose right = SampleArm(Phase, Pose.ArmWeight, twist, r, false);
+            float hipOffset = .08f * scale * (float)Math.Sin(-.4f * twist * Rad);
+            Leg(g, new PointF(hip.X - hipOffset, hip.Y), r, scale, Distant);
+            PointF grip = Project(chest, left.Wrist, scale);
+            Link(g, End(grip, left.GripAngle, -.75f * scale), End(grip, left.GripAngle, .82f * scale),
+                 4, Color.FromArgb(242, 189, 98));
+            Arm(g, chest, right, scale, Distant);
             Link(g, hip, chest, 31, Light);
             Link(g, chest, neck, 15, Light);
             Link(g, neck, head, 12, Light);
             Disk(g, head, scale * .15f, Light);
             Link(g, new PointF(head.X + 4, head.Y - 2), new PointF(head.X + scale * .145f, head.Y), 5, BackColor);
-            Leg(g, hip, l, scale, Light);
+            Leg(g, new PointF(hip.X + hipOffset, hip.Y), l, scale, Light);
             Disk(g, hip, 7, BackColor);
             Disk(g, hip, 4, Accent);
-            Arm(g, new PointF(chest.X + offset, chest.Y), l, scale, Accent);
+            Arm(g, chest, left, scale, Accent);
             using (var brush = new SolidBrush(Color.FromArgb(164, 186, 211)))
             {
                 g.DrawString("SIDE VIEW    /    FULL SPRINT", Font, brush, 14, 11);
@@ -121,6 +171,10 @@ namespace HoldToSprint
                     Font, brush, Width - 103, 11);
                 g.DrawString("Left side", Font, brush, 34, Height - 24);
                 g.DrawString("Right side", Font, brush, 126, Height - 24);
+                string mode = Pose.ArmWeight == 0 ? "Game arms" :
+                    Pose.ArmWeight == 1 ? "Custom arms" : string.Format("{0:0}% custom arms", 100 * Pose.ArmWeight);
+                string label = mode + "   /   Grip estimate";
+                g.DrawString(label, Font, brush, Width - 14 - g.MeasureString(label, Font).Width, Height - 24);
             }
             Disk(g, new PointF(22, Height - 15), 4, Accent);
             Disk(g, new PointF(114, Height - 15), 4, Distant);
