@@ -5,7 +5,7 @@ using System.Runtime.CompilerServices;
 using UnityEngine;
 
 [assembly: AssemblyTitle("Hold to Sprint")]
-[assembly: AssemblyVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.0.1.0")]
 [assembly: InternalsVisibleTo("SprintTests")]
 
 public static class HoldToSprintPlugin
@@ -18,10 +18,12 @@ public static class HoldToSprintPlugin
         GameObject root = new GameObject("Hold to Sprint");
         UnityEngine.Object.DontDestroyOnLoad(root);
         runner = root.AddComponent<HoldToSprint.Runner>();
+        StartupCommands.Save(true);
     }
 
     public static void Stop()
     {
+        StartupCommands.Save(false);
         if (runner == null) return;
         runner.enabled = false;
         UnityEngine.Object.Destroy(runner.gameObject);

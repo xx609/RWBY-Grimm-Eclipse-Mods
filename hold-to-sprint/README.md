@@ -14,7 +14,9 @@ Built for the Windows Steam version of RWBY Grimm Eclipse 1.10.0r with GVK 1.9.0
 2. Open **SprintEditor.exe**, choose **Game setup** and check the folder containing **rwby-ge.exe**. Click **Install or update**.
 3. Launch the game normally. In a mission, move and hold Dodge. Let go, then try tapping Dodge and jumping to check the transitions.
 
-The installer copies the plugin and description into `rwby-ge_Data\Plugins`, writes a small `HoldToSprint.project` file pointing to this folder's settings, and adds one `/loadPlugin HoldToSprintPlugin.dll` startup command. It preserves other commands and leaves the game's DLLs alone. Choose **Install or update** again after moving the project or rebuilding the plugin.
+In **Mods → Mod Settings → More... → Plugins**, click **HoldToSprint** to switch it on or off. Reopen the menu to see the new state. **True** means on and **False** means off. The choice takes effect immediately and carries over to the next launch. Your sprint settings stay saved.
+
+The installer copies the plugin and description into `rwby-ge_Data\Plugins` and writes a small `HoldToSprint.project` file pointing to this folder's settings. The first install enables the plugin. Switching it on or off adds or removes its own line in `rwby-ge_Data\StartUpCommands.txt`. Choose **Install or update** again after moving the project or rebuilding the plugin. Updates preserve your on/off choice.
 
 For a different Steam library, use **Browse** in **Game setup**. With an original, unpatched GVK 1.9.0c loader, use the load command in game after launch. That loader drops plugin filenames at startup.
 

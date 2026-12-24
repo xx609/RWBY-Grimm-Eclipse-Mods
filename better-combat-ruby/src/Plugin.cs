@@ -6,7 +6,7 @@ using System.Runtime.CompilerServices;
 using UnityEngine;
 
 [assembly: AssemblyTitle("Better Combat Ruby")]
-[assembly: AssemblyVersion("0.1.1.0")]
+[assembly: AssemblyVersion("0.1.2.0")]
 [assembly: InternalsVisibleTo("RecoilTests")]
 
 // GVK discovers the global class with the same name as the plugin DLL.
@@ -20,10 +20,12 @@ public static class BetterCombatRubyPlugin
         GameObject root = new GameObject("Better Combat Ruby");
         UnityEngine.Object.DontDestroyOnLoad(root);
         driver = root.AddComponent<BetterCombatRuby.Driver>();
+        StartupCommands.Save(true);
     }
 
     public static void Stop()
     {
+        StartupCommands.Save(false);
         if (driver == null) return;
         driver.enabled = false;
         UnityEngine.Object.Destroy(driver.gameObject);

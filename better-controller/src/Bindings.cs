@@ -9,7 +9,8 @@ namespace BetterController
     {
         internal readonly PlayerInput Input;
         private readonly PlayerAction[] actions;
-        private readonly Button[] original;
+        private readonly Button[] original, refreshDefaults;
+        private readonly DeviceBindingSource addedMenuBack;
         private readonly PlayerAction[] keyboard;
         private readonly KeyboardLayout defaults = new KeyboardLayout();
         private readonly KeyboardLayout originalKeys = new KeyboardLayout();
@@ -24,7 +25,9 @@ namespace BetterController
                 input.Interact, input.CameraCenter, input.UsePowerup, input.Taunt, input.ProgressionMenu,
                 input.Special_Controller_LB, input.Special_Controller_RB
             };
-            // A keyboard-only GVK profile may already be loaded at startup.
+            // Snapshot before filling in missing buttons for keyboard-only
+            // GVK profiles. Those temporary defaults must disappear on Stop.
+            original = Array.ConvertAll<PlayerAction, Button>(actions, Control);
             Layout stock = new Layout();
             keyboard = KeyboardLayout.Actions(input);
             shared = new Rebind[keyboard.Length];
@@ -34,14 +37,15 @@ namespace BetterController
                 if (action == null) continue;
                 if ((i < Layout.Ultimate || action == input.MenuClose) && ReferenceEquals(Source(action), null)
                     && !ReferenceEquals(Keyboard(action, false), null))
-                    action.AddBinding(new DeviceBindingSource(i < Layout.Ultimate ? stock[i] : Button.Action2));
+                {
+                    var pad = new DeviceBindingSource(i < Layout.Ultimate ? stock[i] : Button.Action2);
+                    if (action.AddBinding(pad) && action == input.MenuClose) addedMenuBack = pad;
+                }
                 originalKeys.Read(i, action);
                 shared[i] = new Rebind(action);
             }
             Keys = originalKeys.Copy();
-            original = new Button[actions.Length];
-            for (int i = 0; i < actions.Length; i++)
-                original[i] = Control(actions[i]);
+            refreshDefaults = Array.ConvertAll<PlayerAction, Button>(actions, Control);
         }
 
         internal void SetEnabled(bool enabled)
@@ -140,9 +144,9 @@ namespace BetterController
         {
             for (int i = 0; i < actions.Length; i++)
             {
-                if (actions[i].IsListeningForBinding || original[i] == Button.None || Control(actions[i]) != original[i]) continue;
+                if (actions[i].IsListeningForBinding || refreshDefaults[i] == Button.None || Control(actions[i]) != refreshDefaults[i]) continue;
                 Button wanted = i < Layout.Ultimate ? layout[i] : layout.Special(i == Layout.Ultimate);
-                if (wanted == original[i]) continue;
+                if (wanted == refreshDefaults[i]) continue;
                 Change(actions[i], wanted);
                 if (i < Layout.Ultimate) shared[i].Sync();
             }
@@ -208,7 +212,13 @@ namespace BetterController
             ApplyButtons(target, keys);
         }
 
-        internal void Restore() { ApplyButtons(original, originalKeys); }
+        internal void Restore()
+        {
+            ApplyButtons(original, originalKeys);
+            // MenuClose is outside the remappable gamepad actions.
+            if (!ReferenceEquals(addedMenuBack, null) && ReferenceEquals(Source(Input.MenuClose), addedMenuBack))
+                Change(Input.MenuClose, Button.None);
+        }
 
         private void ApplyButtons(Button[] target, KeyboardLayout keys)
         {

@@ -25,6 +25,7 @@ $before = @('/loadPlugin BetterControllerPlugin.dll', '/record MiXeD argument')
 [IO.File]::WriteAllLines($commands, [string[]]$before)
 $project = Split-Path $PSScriptRoot
 Add-Type -Path (Join-Path $project 'editor\Installer.cs')
+[HoldToSprint.Installer]::Apply($project, $mock, $true) | Out-Null
 [HoldToSprint.Installer]::Apply($project, $mock, $false)
 [HoldToSprint.Installer]::Apply($project, $mock, $false)
 $expected = $before + '/loadPlugin HoldToSprintPlugin.dll'
@@ -50,6 +51,12 @@ if ($initialHash -eq '8C8B8D9D7A784954D7E8B92EF1D3F6F621CFC92B45BEC1B7C259AD373C
     if ($LASTEXITCODE -ne 0) { throw "GVK startup test failed ($LASTEXITCODE)." }
 } else { Write-Warning 'Skipping the startup probe for a different GVK build.' }
 
+[IO.File]::WriteAllLines($commands, [string[]]$before)
+[HoldToSprint.Installer]::Apply($project, $mock, $false)
+if (([IO.File]::ReadAllLines($commands) -join '|') -cne ($before -join '|')) {
+    throw 'Update re-enabled a disabled plugin.'
+}
+[IO.File]::WriteAllLines($commands, [string[]]$expected)
 [HoldToSprint.Installer]::Apply($project, $mock, $true)
 if (([IO.File]::ReadAllLines($commands) -join '|') -cne ($before -join '|') -or (Test-Path (Join-Path $plugins 'HoldToSprintPlugin.dll'))) {
     throw 'Uninstall did not restore the previous setup.'

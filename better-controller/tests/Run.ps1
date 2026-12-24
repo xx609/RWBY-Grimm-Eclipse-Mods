@@ -25,12 +25,17 @@ if ($headless[0xC4680] -ne 0x72 -or $headless[0x1019CB] -ne 0x73) { throw 'Unexp
 $headless[0xC4680] = 0x2A
 $headless[0x1019CB] = 0x2A
 [IO.File]::WriteAllBytes((Join-Path $probe 'Assembly-CSharp.dll'), $headless)
-$lines = [IO.File]::ReadAllLines((Join-Path $Package 'StartUpCommands.txt'))
-if ($lines[0] -cne '/loadPlugin BetterControllerPlugin.dll' -or
-    @($lines -match '^\s*/?loadPlugin\s+BetterControllerPlugin(\.dll)?\s*$').Count -ne 1) {
-    throw 'The package must have exactly one Better Controller startup command.'
+$load = '/loadPlugin BetterControllerPlugin.dll'
+$startup = Join-Path $Package 'StartUpCommands.txt'
+if (Test-Path -LiteralPath (Join-Path (Split-Path $Managed) 'Plugins\BetterControllerPlugin.dll')) {
+    if (Test-Path -LiteralPath $startup) { throw 'Update package would overwrite saved plugin choices.' }
+} else {
+    $lines = [IO.File]::ReadAllLines($startup)
+    if ($lines[0] -cne $load -or @($lines -match '^\s*/?loadPlugin\s+BetterControllerPlugin(\.dll)?\s*$').Count -ne 1) {
+        throw 'First install requires exactly one Better Controller startup command.'
+    }
 }
-[IO.File]::WriteAllLines((Join-Path $probe 'StartUpCommands.txt'), @($lines[0], '/record MiXeD argument'))
+[IO.File]::WriteAllLines((Join-Path $probe 'StartUpCommands.txt'), @($load, '/record MiXeD argument'))
 $loaderTest = Join-Path $probe 'StartupProbe.exe'
 & dotnet $Compiler /nologo /noconfig /nostdlib+ /langversion:3 @References "/out:$loaderTest" "$PSScriptRoot\StartupProbe.cs"
 if ($LASTEXITCODE -ne 0) { throw 'Startup test compilation failed.' }

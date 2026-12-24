@@ -15,11 +15,13 @@ public static class BetterControllerPlugin
         GameObject root = new GameObject("Better Controller");
         UnityEngine.Object.DontDestroyOnLoad(root);
         editor = root.AddComponent<BetterController.Editor>();
+        StartupCommands.Save(true);
         Debug.Log("[Better Controller] Enabled. Open with F7 or hold both bumpers in a menu.");
     }
 
     public static void Stop()
     {
+        StartupCommands.Save(false);
         if (editor == null) return;
         editor.enabled = false;
         UnityEngine.Object.Destroy(editor.gameObject);

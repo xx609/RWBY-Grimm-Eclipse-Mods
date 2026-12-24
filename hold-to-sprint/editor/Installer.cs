@@ -57,6 +57,7 @@ namespace HoldToSprint
                 if (!File.Exists(Path.Combine(source, name))) throw new IOException("Missing " + Path.Combine(source, name));
 
             bool manual = Hash(assembly) == UnpatchedGVK;
+            bool updating = File.Exists(Path.Combine(plugins, Plugin));
             foreach (var name in files)
             {
                 string src = Path.Combine(source, name);
@@ -66,6 +67,10 @@ namespace HoldToSprint
             }
             File.WriteAllText(Path.Combine(plugins, Link), config);
             if (manual) return "Installed. This GVK build needs /loadPlugin HoldToSprintPlugin.dll after each launch.";
+            if (updating)
+                return old.Length == keep.Count
+                    ? "Updated. Hold to Sprint is still off. Turn it on in the GVK Plugins menu."
+                    : "Updated. Hold to Sprint is still on.";
 
             // GVK checks the first six characters for a command.
             string load = "/loadPlugin " + Plugin;

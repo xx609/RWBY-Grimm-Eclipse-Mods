@@ -12,6 +12,9 @@ $data = Join-Path $Build 'install-test\rwby-ge_Data'
 $testPlugins = Join-Path $data 'Plugins'
 $tempManaged = Join-Path $data 'Managed'
 New-Item -ItemType Directory -Path $testPlugins,$tempManaged -Force | Out-Null
+# Start with a fresh install even after a previous test run.
+$testDll = Join-Path $testPlugins 'BetterCombatRubyPlugin.dll'
+if (Test-Path -LiteralPath $testDll) { Remove-Item -LiteralPath $testDll }
 $commands = Join-Path $data 'StartUpCommands.txt'
 $before = @('/loadPlugin BetterControllerPlugin.dll', '/loadPlugin HoldToSprintPlugin.dll', '/record MiXeD argument')
 [IO.File]::WriteAllText($commands, ($before -join "`r`n"))
@@ -56,3 +59,8 @@ if ($initialHash -eq '8C8B8D9D7A784954D7E8B92EF1D3F6F621CFC92B45BEC1B7C259AD373C
     & $hostExe $mono $tempManaged $Managed $probe
     if ($LASTEXITCODE -ne 0) { throw "GVK startup test failed ($LASTEXITCODE)." }
 } else { Write-Warning 'Skipping the startup probe for a different GVK build.' }
+
+[IO.File]::WriteAllText($commands, ($before -join "`r`n"))
+Install-RubyPlugin $data $projectSettings | Out-Null
+if ([IO.File]::ReadAllText($commands) -cne ($before -join "`r`n")) { throw 'Update re-enabled a disabled plugin.' }
+Write-Host 'Updating a disabled Better Combat Ruby kept it off.'

@@ -74,19 +74,24 @@ Write-Host "Built $dll"
 $repair = Join-Path $PSScriptRoot 'Repair-GvkStartup.ps1'
 $patched = & $repair -GamePath $GamePath
 $startup = Join-Path $data 'StartUpCommands.txt'
-$commands = Join-Path $build 'gvk-startup\StartUpCommands.txt'
-$existing = if (Test-Path -LiteralPath $startup) { [IO.File]::ReadAllLines($startup) }
-# GVK looks for a command within the first six characters of the file.
-$lines = @('/loadPlugin BetterControllerPlugin.dll') + @(
-    $existing | Where-Object { $null -ne $_ -and $_ -notmatch '^\s*/?loadPlugin\s+BetterControllerPlugin(\.dll)?\s*$' }
-)
-[IO.File]::WriteAllLines($commands, [string[]]$lines)
+$updating = Test-Path -LiteralPath (Join-Path $plugins 'BetterControllerPlugin.dll')
 $files = [ordered]@{
     'Managed/Assembly-CSharp.dll.before-better-controller' = "$patched.before-better-controller"
     'Managed/Assembly-CSharp.dll' = $patched
     'Plugins/BetterControllerPlugin.dll' = $dll
     "Plugins/$description" = Join-Path $dist $description
-    'StartUpCommands.txt' = $commands
+}
+# Only a first install needs a startup command. Update ZIPs must not
+# overwrite the player's toggles, even if they change after packaging.
+if (!$updating) {
+    $commands = Join-Path $build 'gvk-startup\StartUpCommands.txt'
+    $existing = if (Test-Path -LiteralPath $startup) { [IO.File]::ReadAllLines($startup) }
+    # GVK looks for a command within the first six characters of the file.
+    $lines = @('/loadPlugin BetterControllerPlugin.dll') + @(
+        $existing | Where-Object { $null -ne $_ -and $_ -notmatch '^\s*/?loadPlugin\s+BetterControllerPlugin(\.dll)?\s*$' }
+    )
+    [IO.File]::WriteAllLines($commands, [string[]]$lines)
+    $files['StartUpCommands.txt'] = $commands
 }
 $version = [Reflection.AssemblyName]::GetAssemblyName($dll).Version.ToString(3)
 $folder = Join-Path $dist "BetterController-$version-GVK-1.9.0c-local"
@@ -99,6 +104,9 @@ try {
 } finally { $archive.Dispose() }
 [IO.Compression.ZipFile]::ExtractToDirectory($zip, $folder, $true)
 $package = Join-Path $folder 'rwby-ge_Data'
+# A previous first-install build may have extracted this file into dist.
+$packagedStartup = Join-Path $package 'StartUpCommands.txt'
+if ($updating -and (Test-Path -LiteralPath $packagedStartup)) { Remove-Item -LiteralPath $packagedStartup }
 function Test-PackageFiles([string]$Directory) {
     foreach ($item in $files.GetEnumerator()) {
         $path = Join-Path $Directory $item.Key
@@ -120,7 +128,8 @@ if ($Install) {
         Copy-Item -LiteralPath (Join-Path $package "Plugins\$file") -Destination $plugins -Force
     }
     & $repair -GamePath $GamePath -Install
-    Copy-Item -LiteralPath (Join-Path $package 'StartUpCommands.txt') -Destination $startup -Force
+    if (!$updating) { Copy-Item -LiteralPath $packagedStartup -Destination $startup -Force }
     Test-PackageFiles $data
-    Write-Host 'Better Controller installed. Launch RWBY normally and press F7 in the main menu.'
+    if ($updating) { Write-Host 'Better Controller updated. Your GVK plugin choices are unchanged.' }
+    else { Write-Host 'Better Controller installed. Launch RWBY normally and press F7 in the main menu.' }
 }

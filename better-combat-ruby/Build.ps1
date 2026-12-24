@@ -81,6 +81,7 @@ function Install-RubyPlugin([string]$DataFolder, [string]$SettingsFile) {
 
     # Compare edit times so an install picks up changes from either location.
     $installedSettings = Join-Path $destination $ini
+    $updating = Test-Path -LiteralPath (Join-Path $destination 'BetterCombatRubyPlugin.dll')
     $files = @('BetterCombatRubyPlugin.dll', $description)
     $projectEdit = Get-Item -LiteralPath $SettingsFile
     if ((Test-Path -LiteralPath $installedSettings) -and
@@ -100,9 +101,11 @@ function Install-RubyPlugin([string]$DataFolder, [string]$SettingsFile) {
             throw "Copy verification failed for $file"
         }
     }
+    # An installed DLL without a startup line was switched off in GVK.
+    if ($updating) { return $multiplier }
     $startup = Join-Path $DataFolder 'StartUpCommands.txt'
     $existing = if (Test-Path -LiteralPath $startup) { [IO.File]::ReadAllText($startup) } else { '' }
-    if ($existing -notmatch '(?im)^\s*/loadPlugin\s+BetterCombatRubyPlugin\.dll\s*$') {
+    if ($existing -notmatch '(?im)^\s*/?loadPlugin\s+BetterCombatRubyPlugin(\.dll)?\s*$') {
         $prefix = if ($existing.Length -and !$existing.EndsWith("`n")) { "`r`n" } else { '' }
         [IO.File]::AppendAllText($startup, "$prefix/loadPlugin BetterCombatRubyPlugin.dll`r`n")
     }
