@@ -1,5 +1,4 @@
 using System;
-using System.IO;
 using System.Reflection;
 using BetterController;
 using InControl;
@@ -321,37 +320,9 @@ internal static class ControllerTests
         Console.WriteLine("Simulated press, hold and routing passed for all 14 controller buttons.");
     }
 
-    private static void TestStartupChoice()
-    {
-        string file = Path.Combine(Path.GetDirectoryName(typeof(ControllerTests).Assembly.Location), "toggle-test.txt");
-        const string load = "/loadPlugin BetterControllerPlugin.dll";
-        const string others = "/loadPlugin BetterCombatRubyPlugin.dll\n/record MiXeD argument\n" +
-            "/loadPlugin BetterControllerPluginExtra.dll\n/loadPlugin HoldToSprintPlugin.dll";
-
-        File.WriteAllText(file, load + "\n\n\n\n\n\n" + others + "\n  loadPlugin BetterControllerPlugin  ");
-        StartupCommands.Update(file, false);
-        StartupCommands.Update(file, false);
-        Check(File.ReadAllText(file) == others + "\n", "disable removes only this plugin, including duplicate commands");
-        StartupCommands.Update(file, true);
-        StartupCommands.Update(file, true);
-        Check(File.ReadAllText(file) == load + "\n" + others + "\n", "enable once and keep other commands");
-
-        File.WriteAllText(file, others + "\r\n" + load);
-        StartupCommands.Update(file, true);
-        Check(File.ReadAllText(file) == others + "\r\n" + load, "normal start leaves the command order intact");
-        File.Delete(file);
-        StartupCommands.Update(file, true);
-        Check(File.ReadAllText(file).Trim() == load, "enable with no startup file");
-        StartupCommands.Update(file, false);
-        Check(File.ReadAllText(file) == "", "last plugin can be disabled");
-        StartupCommands.Update(file, true);
-        Check(File.ReadAllText(file).Trim() == load, "enable again after all plugins were disabled");
-        Console.WriteLine("BetterController startup choices passed.");
-    }
-
     static int Main()
     {
-        try { TestStartupChoice(); TestLayout(); TestGame(); TestCapture(); TestCamera(); TestPrompts(); TestDefaultsAndUnbind(); return 0; }
+        try { StartupCommandTests.Run(typeof(BetterControllerPlugin).Name); TestLayout(); TestGame(); TestCapture(); TestCamera(); TestPrompts(); TestDefaultsAndUnbind(); return 0; }
         catch (Exception ex) { Console.Error.WriteLine(ex); return 1; }
     }
 }

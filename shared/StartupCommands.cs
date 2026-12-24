@@ -4,7 +4,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using UnityEngine;
 
-// Each plugin ships independently. GVK discovers disabled DLLs in Plugins
+// Each DLL embeds this class. GVK discovers disabled DLLs in Plugins
 // and uses StartUpCommands.txt to decide which ones to start on launch.
 internal static class StartupCommands
 {

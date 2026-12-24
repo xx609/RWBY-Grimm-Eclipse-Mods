@@ -1,11 +1,9 @@
 param([string]$Managed, [string]$Build, [string]$Compiler, [string]$Plugin, [string[]]$References)
 $ErrorActionPreference = 'Stop'
 $mono = Join-Path (Split-Path $Managed) 'Mono'
-$hostExe = Join-Path $Build 'MonoTestHost.exe'
+$hostExe = New-MonoTestHost $Build
 $tests = Join-Path $Build 'RecoilTests.exe'
-& "$env:SystemRoot\Microsoft.NET\Framework\v4.0.30319\csc.exe" /nologo /platform:x86 "/out:$hostExe" "$PSScriptRoot\MonoTestHost.cs"
-if ($LASTEXITCODE -ne 0) { throw 'Test host compilation failed.' }
-& dotnet $Compiler /nologo /noconfig /nostdlib+ /langversion:3 @References "/reference:$Plugin" "/out:$tests" "$PSScriptRoot\RecoilTests.cs"
+& dotnet $Compiler /nologo /noconfig /nostdlib+ /langversion:3 @References "/reference:$Plugin" "/out:$tests" "$PSScriptRoot\RecoilTests.cs" $startupTests
 if ($LASTEXITCODE -ne 0) { throw 'Test compilation failed.' }
 # A disposable GVK layout with existing startup commands and no trailing newline.
 $data = Join-Path $Build 'install-test\rwby-ge_Data'

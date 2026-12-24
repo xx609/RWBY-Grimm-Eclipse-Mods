@@ -1,0 +1,10 @@
+# Generated output, compiler references and disposable game layouts
+build/
+dist/
+*.dll
+*.exe
+*.zip
+*.bak
+*.tmp
+*.user
+.vs/

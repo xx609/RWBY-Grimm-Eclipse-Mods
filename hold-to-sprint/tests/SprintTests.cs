@@ -243,39 +243,11 @@ internal static class SprintTests
         Console.WriteLine("GVK entry points and settings validation passed.");
     }
 
-    private static void TestStartupChoice()
-    {
-        string file = Path.Combine(Path.GetDirectoryName(typeof(SprintTests).Assembly.Location), "toggle-test.txt");
-        const string load = "/loadPlugin HoldToSprintPlugin.dll";
-        const string others = "/loadPlugin BetterCombatRubyPlugin.dll\n/record MiXeD argument\n" +
-            "/loadPlugin HoldToSprintPluginExtra.dll\n/loadPlugin BetterControllerPlugin.dll";
-
-        File.WriteAllText(file, load + "\n\n\n\n\n\n" + others + "\n  loadPlugin HoldToSprintPlugin  ");
-        StartupCommands.Update(file, false);
-        StartupCommands.Update(file, false);
-        Check(File.ReadAllText(file) == others + "\n", "disable removes only this plugin, including duplicate commands");
-        StartupCommands.Update(file, true);
-        StartupCommands.Update(file, true);
-        Check(File.ReadAllText(file) == load + "\n" + others + "\n", "enable once and keep other commands");
-
-        File.WriteAllText(file, others + "\r\n" + load);
-        StartupCommands.Update(file, true);
-        Check(File.ReadAllText(file) == others + "\r\n" + load, "normal start leaves the command order intact");
-        File.Delete(file);
-        StartupCommands.Update(file, true);
-        Check(File.ReadAllText(file).Trim() == load, "enable with no startup file");
-        StartupCommands.Update(file, false);
-        Check(File.ReadAllText(file) == "", "last plugin can be disabled");
-        StartupCommands.Update(file, true);
-        Check(File.ReadAllText(file).Trim() == load, "enable again after all plugins were disabled");
-        Console.WriteLine("HoldToSprint startup choices passed.");
-    }
-
     public static int Main()
     {
         try
         {
-            TestStartupChoice();
+            StartupCommandTests.Run(typeof(HoldToSprintPlugin).Name);
             Settings s = Settings.Defaults();
             Config();
             Input(s);

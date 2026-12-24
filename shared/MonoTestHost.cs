@@ -22,7 +22,7 @@ internal static class MonoTestHost
         if (LoadLibrary(Path.Combine(args[0], "mono.dll")) == IntPtr.Zero)
             throw new System.ComponentModel.Win32Exception();
         mono_set_assemblies_path(args[1] + ";" + args[2]);
-        IntPtr domain = mono_jit_init_version("ControllerTests", "v2.0.50727");
+        IntPtr domain = mono_jit_init_version(Path.GetFileNameWithoutExtension(args[3]), "v2.0.50727");
         if (domain == IntPtr.Zero) return 2;
         IntPtr assembly = mono_domain_assembly_open(domain, args[3]);
         if (assembly == IntPtr.Zero) return 3;

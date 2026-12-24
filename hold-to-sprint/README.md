@@ -56,7 +56,7 @@ To remove the plugin, close RWBY, then choose **Game setup → Uninstall** in th
 
 ## Build from source
 
-Close the editor and run `.\Build.ps1 -Test` with PowerShell 7.2+, the .NET SDK, the Windows .NET Framework 4 compiler and the installed game with GVK. Use `-GamePath` for a custom library. The build produces **SprintEditor.exe**, the plugin in **dist\Plugins**, and a ZIP with the installer, editor and settings. The build and tests only write inside the project.
+Close the editor and run `.\Build.ps1 -Test` from this project folder with PowerShell 7.2+, the .NET SDK, the Windows .NET Framework 4 compiler and the installed game with GVK. Use `-GamePath` for a custom library. The build produces **SprintEditor.exe**, the plugin in **dist\Plugins**, and a ZIP with the installer, editor and settings. Add `-Install` with the game closed to run the editor's installer from PowerShell.
 
 - **src\Sprint.cs** contains the blend, distance-based cycle, periodic splines and two-link leg solver.
 - **src\SprintRig.cs** fits the stride to the current skeleton in LateUpdate. It restores the original bone transforms before the next animation evaluation.

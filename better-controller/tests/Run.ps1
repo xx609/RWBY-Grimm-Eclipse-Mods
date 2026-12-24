@@ -3,11 +3,9 @@ $ErrorActionPreference = 'Stop'
 $mono = Join-Path (Split-Path $Managed) 'Mono'
 $plugin = Join-Path $Package 'Plugins\BetterControllerPlugin.dll'
 $runtime = (Join-Path $Package 'Managed') + ';' + $Managed
-$hostExe = Join-Path $Build 'MonoTestHost.exe'
+$hostExe = New-MonoTestHost $Build
 $tests = Join-Path $Build 'ControllerTests.exe'
-& "$env:SystemRoot\Microsoft.NET\Framework\v4.0.30319\csc.exe" /nologo /platform:x86 "/out:$hostExe" "$PSScriptRoot\MonoTestHost.cs"
-if ($LASTEXITCODE -ne 0) { throw 'Test host compilation failed.' }
-& dotnet $Compiler /nologo /noconfig /nostdlib+ /langversion:3 @References "/reference:$Plugin" "/out:$tests" "$PSScriptRoot\ControllerTests.cs"
+& dotnet $Compiler /nologo /noconfig /nostdlib+ /langversion:3 @References "/reference:$Plugin" "/out:$tests" "$PSScriptRoot\ControllerTests.cs" $startupTests
 if ($LASTEXITCODE -ne 0) { throw 'Test compilation failed.' }
 & $hostExe $mono $runtime (Split-Path $plugin) $tests
 if ($LASTEXITCODE -ne 0) { throw "Test host failed ($LASTEXITCODE)." }
