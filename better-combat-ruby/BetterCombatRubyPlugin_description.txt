@@ -1,0 +1,3 @@
+Adjust how far Ruby's shots push her back.
+This includes air shots and ranged finishers.
+Set RecoilMultiplier in BetterCombatRuby.ini.
