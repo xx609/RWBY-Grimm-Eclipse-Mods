@@ -1,6 +1,6 @@
 using System;
 
-namespace HoldToSprint
+namespace BetterSprint
 {
     // The game already lerps MovementSpeedModifier towards its sprint multiplier.
     // Supply one final multiplier, never multiply the result of the previous frame.

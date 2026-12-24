@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 
-namespace HoldToSprint
+namespace BetterSprint
 {
     internal sealed class Settings
     {
@@ -16,7 +16,7 @@ namespace HoldToSprint
 
         internal static Settings Defaults()
         {
-            using (Stream stream = typeof(Settings).Assembly.GetManifestResourceStream("HoldToSprint.ini"))
+            using (Stream stream = typeof(Settings).Assembly.GetManifestResourceStream("BetterSprint.ini"))
             using (StreamReader reader = new StreamReader(stream))
                 return new Settings(reader.ReadToEnd());
         }

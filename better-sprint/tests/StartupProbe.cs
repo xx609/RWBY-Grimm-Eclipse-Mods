@@ -24,7 +24,7 @@ internal static class StartupProbe
                 string arg = (string)globals.GetField("TransientGlow", Static).GetValue(null);
                 if (arg != value) throw new Exception("Wrong argument from startup parser");
                 names.Add(value);
-                if (value != "HoldToSprintPlugin.dll") return;
+                if (value != "BetterSprintPlugin.dll") return;
                 string path = Path.Combine(Path.Combine(root, "Plugins"), value);
                 game.GetType("NetworkedSwitch", true).GetMethod("AllocatorUpdate", Static)
                     .Invoke(null, new object[] { path });
@@ -32,12 +32,12 @@ internal static class StartupProbe
             string other = null;
             commands["record"] = delegate(string value) { other = value; };
             game.GetType("AllPlayerTrigger", true).GetMethod("NodeLabel", Static).Invoke(null, null);
-            if (names.Count != 2 || names[0] != "BetterControllerPlugin.dll" || names[1] != "HoldToSprintPlugin.dll"
+            if (names.Count != 2 || names[0] != "BetterControllerPlugin.dll" || names[1] != "BetterSprintPlugin.dll"
                 || other != "MiXeD argument") throw new Exception("Startup command mismatch");
             var plugins = (Dictionary<string, Type>)game.GetType("PodsPressDrag", true)
                 .GetField("ToContains", Static).GetValue(null);
-            if (plugins["HoldToSprint"].Name != "HoldToSprintPlugin") throw new Exception("Plugin discovery failed");
-            Console.WriteLine("GVK recognized both startup lines and discovered HoldToSprintPlugin in the installed DLL.");
+            if (plugins["BetterSprint"].Name != "BetterSprintPlugin") throw new Exception("Plugin discovery failed");
+            Console.WriteLine("GVK recognized both startup lines and discovered BetterSprintPlugin in the installed DLL.");
             return 0;
         }
         catch (Exception e) { Console.Error.WriteLine(e); return 1; }

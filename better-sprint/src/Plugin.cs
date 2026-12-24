@@ -4,20 +4,20 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using UnityEngine;
 
-[assembly: AssemblyTitle("Hold to Sprint")]
+[assembly: AssemblyTitle("Better Sprint")]
 [assembly: AssemblyVersion("1.0.1.0")]
 [assembly: InternalsVisibleTo("SprintTests")]
 
-public static class HoldToSprintPlugin
+public static class BetterSprintPlugin
 {
-    private static HoldToSprint.Runner runner;
+    private static BetterSprint.Runner runner;
 
     public static void Start()
     {
         if (runner != null) return;
-        GameObject root = new GameObject("Hold to Sprint");
+        GameObject root = new GameObject("Better Sprint");
         UnityEngine.Object.DontDestroyOnLoad(root);
-        runner = root.AddComponent<HoldToSprint.Runner>();
+        runner = root.AddComponent<BetterSprint.Runner>();
     }
 
     public static void Stop()
@@ -29,7 +29,7 @@ public static class HoldToSprintPlugin
     }
 }
 
-namespace HoldToSprint
+namespace BetterSprint
 {
     public sealed class Runner : MonoBehaviour
     {
@@ -53,10 +53,10 @@ namespace HoldToSprint
         {
             settings = Settings.Defaults();
             string folder = Path.Combine(Application.dataPath, "Plugins");
-            config = Path.Combine(folder, "HoldToSprint.ini");
+            config = Path.Combine(folder, "BetterSprint.ini");
             // A local install can follow the project directly. The portable build
             // only needs its adjacent ini, or the defaults embedded in the DLL.
-            string link = Path.Combine(folder, "HoldToSprint.project");
+            string link = Path.Combine(folder, "BetterSprint.project");
             try
             {
                 if (File.Exists(link))
@@ -65,8 +65,8 @@ namespace HoldToSprint
                     if (File.Exists(source)) config = source;
                 }
             }
-            catch (Exception error) { Debug.LogWarning("[Hold to Sprint] " + error.Message); }
-            Debug.Log("[Hold to Sprint] Enabled. Settings file " + config);
+            catch (Exception error) { Debug.LogWarning("[Better Sprint] " + error.Message); }
+            Debug.Log("[Better Sprint] Enabled. Settings file " + config);
             Reload();
         }
 
@@ -81,11 +81,11 @@ namespace HoldToSprint
                 string text = File.ReadAllText(config);
                 lastWrite = stamp;
                 settings = new Settings(text);
-                Debug.Log("[Hold to Sprint] Loaded " + config);
+                Debug.Log("[Better Sprint] Loaded " + config);
             }
             catch (Exception error)
             {
-                Debug.LogWarning("[Hold to Sprint] Keeping previous settings. " + error.Message);
+                Debug.LogWarning("[Better Sprint] Keeping previous settings. " + error.Message);
             }
         }
 
@@ -226,7 +226,7 @@ namespace HoldToSprint
                 try { rig = new SprintRig(model); }
                 catch (Exception error)
                 {
-                    Debug.LogWarning("[Hold to Sprint] Using normal run on this model. " + error.Message);
+                    Debug.LogWarning("[Better Sprint] Using normal run on this model. " + error.Message);
                 }
             }
             if (rig != null) rig.Play(root, sprint, settings);

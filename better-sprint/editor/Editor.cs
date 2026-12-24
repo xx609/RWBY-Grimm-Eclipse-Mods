@@ -7,7 +7,7 @@ using System.IO;
 using System.Text.RegularExpressions;
 using System.Windows.Forms;
 
-namespace HoldToSprint
+namespace BetterSprint
 {
     internal sealed class Editor : Form
     {
@@ -62,7 +62,7 @@ namespace HoldToSprint
             int last = undo.Count - 1;
             LoadText(undo[last]);
             undo.RemoveAt(last);
-            status.Text = draft == fileText ? "HoldToSprint.ini" : "Unsaved changes";
+            status.Text = draft == fileText ? "BetterSprint.ini" : "Unsaved changes";
             return true;
         }
 
@@ -140,7 +140,7 @@ namespace HoldToSprint
         internal Editor(string config)
         {
             path = config;
-            Text = "Hold to Sprint";
+            Text = "Better Sprint";
             Font = new Font("Segoe UI", 13, GraphicsUnit.Pixel);
             BackColor = Color.FromArgb(243, 245, 248);
             AutoScaleMode = AutoScaleMode.None;
@@ -149,13 +149,13 @@ namespace HoldToSprint
             StartPosition = FormStartPosition.CenterScreen;
             AutoScroll = true;
             ClientSize = new Size(964, 682);
-            Caption("Sprint editor", 17, 12, 242, 24, true);
-            status = Caption("HoldToSprint.ini", 194, 22, 223, 13, false);
+            Caption("Better Sprint", 17, 12, 174, 24, true);
+            status = Caption("BetterSprint.ini", 194, 22, 223, 13, false);
             Command("Game setup", 425, 14, 115, false, Setup);
             Command("Defaults", 565, 14, 96, false, delegate
             {
                 string before = draft;
-                using (StreamReader reader = new StreamReader(typeof(Editor).Assembly.GetManifestResourceStream("HoldToSprint.ini")))
+                using (StreamReader reader = new StreamReader(typeof(Editor).Assembly.GetManifestResourceStream("BetterSprint.ini")))
                     LoadText(reader.ReadToEnd());
                 Remember(before);
                 status.Text = "Defaults loaded. Save to apply.";
@@ -235,7 +235,7 @@ namespace HoldToSprint
         {
             using (var dialog = new Form())
             {
-                dialog.Text = "Hold to Sprint";
+                dialog.Text = "Better Sprint";
                 dialog.Font = Font;
                 dialog.BackColor = BackColor;
                 dialog.StartPosition = FormStartPosition.CenterParent;
@@ -406,7 +406,7 @@ namespace HoldToSprint
             }
             fileText = text;
             undo.Clear();
-            status.Text = "HoldToSprint.ini";
+            status.Text = "BetterSprint.ini";
         }
 
         private void Change(string name, string value, string source = null)
@@ -422,7 +422,7 @@ namespace HoldToSprint
             stage.Pose = new Settings(next);
             draft = next;
             if (drag == null) Remember(before);
-            status.Text = draft == fileText ? "HoldToSprint.ini" : "Unsaved changes";
+            status.Text = draft == fileText ? "BetterSprint.ini" : "Unsaved changes";
             ShowTrack();
             stage.Invalidate();
         }
@@ -467,7 +467,7 @@ namespace HoldToSprint
                 File.WriteAllText(temp, draft);
                 File.Replace(temp, path, path + ".bak");
                 fileText = draft;
-                status.Text = "Saved to HoldToSprint.ini";
+                status.Text = "Saved to BetterSprint.ini";
             }
             catch (Exception error) { MessageBox.Show(this, error.Message, "Cannot save"); }
         }
@@ -596,7 +596,7 @@ namespace HoldToSprint
             {
                 string root = AppDomain.CurrentDomain.BaseDirectory;
                 if (test) root = Path.Combine(root, "build");
-                string config = Path.Combine(root, "HoldToSprint.ini");
+                string config = Path.Combine(root, "BetterSprint.ini");
                 using (var form = new Editor(config))
                 {
                     if (!test) { Application.Run(form); return 0; }
@@ -645,7 +645,7 @@ namespace HoldToSprint
             catch (Exception error)
             {
                 if (test) File.WriteAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "build", "editor-test.txt"), error.ToString());
-                else MessageBox.Show(error.Message, "Cannot open HoldToSprint.ini");
+                else MessageBox.Show(error.Message, "Cannot open BetterSprint.ini");
                 return 1;
             }
         }

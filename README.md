@@ -6,7 +6,7 @@ One standalone startup utility and three optional gameplay plugins for the Windo
 | --- | --- |
 | [GVK Startup](gvk-startup/README.md) | Repair startup command arguments and remember plugin toggles, even with no gameplay plugins installed. |
 | [Better Controller](better-controller/README.md) | Remap inputs with F7, update action icons and lock onto enemies. |
-| [Hold to Sprint](hold-to-sprint/README.md) | Hold Dodge to sprint and tune movement with SprintEditor. |
+| [Better Sprint](better-sprint/README.md) | Hold Dodge to sprint and tune movement with SprintEditor. |
 | [Better Combat Ruby](better-combat-ruby/README.md) | Adjust ranged recoil and dash to a tagged enemy for a free, reduced-damage Crescendo in solo play. [Development paused](better-combat-ruby/README.md#resuming-development). |
 
 ## Turn plugins on or off
@@ -30,7 +30,7 @@ To build one project, run its script directly. All build scripts accept `-GamePa
 ```powershell
 .\gvk-startup\Build.ps1 -Test
 .\better-controller\Build.ps1 -Test
-.\hold-to-sprint\Build.ps1 -Test
+.\better-sprint\Build.ps1 -Test
 .\better-combat-ruby\Build.ps1 -Test
 ```
 
@@ -42,7 +42,7 @@ Close the game before adding `-Install`. To install **only GVK Startup**, run `.
 .\Build-All.ps1 -Test -Install
 ```
 
-GVK Startup runs first to repair the supported GVK installation. Hold to Sprint links the game to the project's INI for live editing. Better Combat Ruby uses the more recently edited INI from the project or game folder.
+GVK Startup runs first to repair the supported GVK installation. Better Sprint links the game to the project's INI for live editing. Better Combat Ruby uses the more recently edited INI from the project or game folder.
 
 ## Repository layout
 

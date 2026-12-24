@@ -3,7 +3,7 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Windows.Forms;
 
-namespace HoldToSprint
+namespace BetterSprint
 {
     // Side profile of a neutral rig. The player and the editor compile the same
     // spline sampler, hip curve and two-link leg solver from src/Sprint.cs.

@@ -2,7 +2,7 @@ using System;
 using System.IO;
 using System.Reflection;
 using System.Text.RegularExpressions;
-using HoldToSprint;
+using BetterSprint;
 using InControl;
 
 internal static class SprintTests
@@ -207,10 +207,10 @@ internal static class SprintTests
 
     private static void Config()
     {
-        var asm = typeof(HoldToSprintPlugin).Assembly;
-        Check(typeof(HoldToSprintPlugin).GetMethod("Start").IsStatic &&
-              typeof(HoldToSprintPlugin).GetMethod("Stop").IsStatic, "plugin entry points");
-        string text = File.ReadAllText(Path.Combine(Path.GetDirectoryName(asm.Location), "HoldToSprint.ini"));
+        var asm = typeof(BetterSprintPlugin).Assembly;
+        Check(typeof(BetterSprintPlugin).GetMethod("Start").IsStatic &&
+              typeof(BetterSprintPlugin).GetMethod("Stop").IsStatic, "plugin entry points");
+        string text = File.ReadAllText(Path.Combine(Path.GetDirectoryName(asm.Location), "BetterSprint.ini"));
         FootTravel(text);
         Settings s = new Settings(text);
         Near(s.SpeedMultiplier, Settings.Defaults().SpeedMultiplier, "embedded settings");

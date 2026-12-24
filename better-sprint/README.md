@@ -1,4 +1,4 @@
-# Hold to Sprint
+# Better Sprint
 
 Tap **Dodge** for the usual evade. Keep holding it and move to flow into a low sprint as the evade finishes. Release Dodge to ease back to running. The default bindings are **Left Shift**, **LB** on Xbox and **L1** on PlayStation. The plugin follows remaps, including changes made in Better Controller.
 
@@ -8,26 +8,28 @@ The game already accelerates its usual run when Dodge is held. This plugin repla
 
 ## Install on this PC
 
+Better Sprint replaces Hold to Sprint. The installer renames the startup entry, preserves its enabled or disabled state and removes the old plugin files. To bring settings from another copy of the old project, copy its `HoldToSprint.ini` to `BetterSprint.ini` before opening the editor.
+
 Built for the Windows Steam version of RWBY Grimm Eclipse 1.10.0r with GVK 1.9.0c. Install [GVK Startup](../gvk-startup/README.md) separately for automatic loading and saved menu choices.
 
 1. Close RWBY. If you have the ZIP, extract it to its own folder first. Keep this folder where you want to edit the sprint.
 2. Open **SprintEditor.exe**, choose **Game setup** and check the folder containing **rwby-ge.exe**. Click **Install or update**.
 3. Launch the game normally. In a mission, move and hold Dodge. Let go, then try tapping Dodge and jumping to check the transitions.
 
-In **Mods → Mod Settings → More... → Plugins**, click **HoldToSprint** to switch it on or off. Reopen the menu to see the new state. **True** means on and **False** means off. Your sprint settings stay saved.
+In **Mods → Mod Settings → More... → Plugins**, click **BetterSprint** to switch it on or off. Reopen the menu to see the new state. **True** means on and **False** means off. Your sprint settings stay saved.
 
-The installer copies the plugin and description into `rwby-ge_Data\Plugins` and writes a small `HoldToSprint.project` file pointing to this folder's settings. With GVK Startup, switching it on or off adds or removes its line in `rwby-ge_Data\StartUpCommands.txt`. Choose **Install or update** again after moving the project or rebuilding the plugin. Updates preserve your on/off choice.
+The installer copies the plugin and description into `rwby-ge_Data\Plugins` and writes a small `BetterSprint.project` file pointing to this folder's settings. With GVK Startup, switching it on or off adds or removes its line in `rwby-ge_Data\StartUpCommands.txt`. Choose **Install or update** again after moving the project or rebuilding the plugin. Updates preserve your on/off choice.
 
 For a different Steam library, use **Browse** in **Game setup**. With an original, unpatched GVK 1.9.0c loader, use the load command in game after launch. That loader drops plugin filenames at startup.
 
 ## Tune the sprint
 
-Open **SprintEditor.exe** beside **HoldToSprint.ini**. You can preview changes without launching the game.
+Open **SprintEditor.exe** beside **BetterSprint.ini**. You can preview changes without launching the game.
 
 - Click **Pause** or drag the bar below the runner to scrub. Click **Speed** to cycle between quarter, half and full preview speed. This button only affects playback in the editor.
 - Change a slider or type a value in its number box. Try **Forward lean** and **Arm trail** first. A shorter **Stride length** produces quicker steps at the same movement speed.
 - Select **Foot travel**, **Foot lift**, **Toe pitch**, **Arm drive** or **Elbow bend** and drag any of the 16 points vertically. Hold **Shift** before dragging for fine adjustments of 1° per pixel on angle tracks or 0.01 per pixel on the other tracks. Editing pauses on that key. The curve loops back to key 1. The right side follows eight keys later.
-- Click **Save to project**. The plugin checks the file every 0.75 seconds, including during a mission. The previous file is saved as `HoldToSprint.ini.bak`. **Reload file** discards unsaved changes after confirmation. **Defaults** loads the settings embedded at build time. Save to apply them.
+- Click **Save to project**. The plugin checks the file every 0.75 seconds, including during a mission. The previous file is saved as `BetterSprint.ini.bak`. **Reload file** discards unsaved changes after confirmation. **Defaults** loads the settings embedded at build time. Save to apply them.
 
 The editor shows a side view of a neutral figure running straight at full speed. It uses the plugin's leg solver. The gold shaft illustrates an estimated two-handed grip. The game supplies each character's own shoulder motion, weapon and grip. Check turning and costume clearance in game.
 
@@ -48,7 +50,7 @@ The editor shows a side view of a neutral figure running straight at full speed.
 | Body drive / Arm drive | The same 16 keys control body twist and custom arm swing. Values range from −2 to 2. The editor calls this Body drive when custom arm weight is zero. |
 | Elbow bend | −180° to 180° relative to the upper arm. Positive angles bend the forearm forward. Older settings follow arm drive until you edit the first elbow key. |
 
-You can also edit **HoldToSprint.ini** in a text editor. Keep every setting and all 16 numbers per track, using decimal points. Use `FootTravelDegrees` for angles. Older `FootTravel` rows use distances and convert to degrees when you first edit that track. Invalid edits leave the last valid settings active. Look for **[Hold to Sprint]** in `rwby-ge_Data\output_log.txt` for the settings path or errors.
+You can also edit **BetterSprint.ini** in a text editor. Keep every setting and all 16 numbers per track, using decimal points. Use `FootTravelDegrees` for angles. Older `FootTravel` rows use distances and convert to degrees when you first edit that track. Invalid edits leave the last valid settings active. Look for **[Better Sprint]** in `rwby-ge_Data\output_log.txt` for the settings path or errors.
 
 ## Scope and removal
 

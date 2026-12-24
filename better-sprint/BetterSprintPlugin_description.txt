@@ -1,3 +1,3 @@
 Tap Dodge for a normal dodge.
 Hold it while moving to sprint afterward.
-Changes to HoldToSprint.ini apply in game.
+Changes to BetterSprint.ini apply in game.

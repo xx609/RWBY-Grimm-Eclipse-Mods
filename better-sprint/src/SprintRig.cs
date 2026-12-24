@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace HoldToSprint
+namespace BetterSprint
 {
     // A separate procedural animation evaluated after the game's legacy Animation.
     // Use character space: the various model roots have different import rotations.

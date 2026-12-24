@@ -14,7 +14,7 @@ New-Item -ItemType Directory -Path $testPlugins,$tempManaged -Force | Out-Null
 $testDll = Join-Path $testPlugins 'BetterCombatRubyPlugin.dll'
 if (Test-Path -LiteralPath $testDll) { Remove-Item -LiteralPath $testDll }
 $commands = Join-Path $data 'StartUpCommands.txt'
-$before = @('/loadPlugin BetterControllerPlugin.dll', '/loadPlugin HoldToSprintPlugin.dll', '/record MiXeD argument')
+$before = @('/loadPlugin BetterControllerPlugin.dll', '/loadPlugin BetterSprintPlugin.dll', '/record MiXeD argument')
 [IO.File]::WriteAllText($commands, ($before -join "`r`n"))
 $projectSettings = Join-Path $Build 'project-test.ini'
 $settings = Join-Path $testPlugins 'BetterCombatRuby.ini'

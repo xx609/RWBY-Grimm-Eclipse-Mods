@@ -1,6 +1,6 @@
 # Better Combat Ruby
 
-These instructions apply to `better-combat-ruby/`. Read `README.md` for player controls and setup. Keep Ruby-specific changes here. The sibling plugins Better Controller and Hold to Sprint also use `../shared/`.
+These instructions apply to `better-combat-ruby/`. Read `README.md` for player controls and setup. Keep Ruby-specific changes here. The sibling plugins Better Controller and Better Sprint also use `../shared/`.
 
 Development paused at v0.2.0. See [Resuming development](README.md#resuming-development) for the last verified build and outstanding gameplay checks.
 

@@ -32,7 +32,7 @@ internal static class StartupProbe
             string other = null;
             commands["record"] = delegate(string value) { other = value; };
             game.GetType("AllPlayerTrigger", true).GetMethod("NodeLabel", Static).Invoke(null, null);
-            if (names.Count != 3 || names[0] != "BetterControllerPlugin.dll" || names[1] != "HoldToSprintPlugin.dll" || names[2] != "BetterCombatRubyPlugin.dll"
+            if (names.Count != 3 || names[0] != "BetterControllerPlugin.dll" || names[1] != "BetterSprintPlugin.dll" || names[2] != "BetterCombatRubyPlugin.dll"
                 || other != "MiXeD argument") throw new Exception("Startup command mismatch");
             var plugins = (Dictionary<string, Type>)game.GetType("PodsPressDrag", true)
                 .GetField("ToContains", Static).GetValue(null);
