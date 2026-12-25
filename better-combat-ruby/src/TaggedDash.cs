@@ -7,7 +7,6 @@ namespace BetterCombatRuby
     internal sealed class TaggedDash
     {
         private const BindingFlags Private = BindingFlags.Instance | BindingFlags.NonPublic;
-        private static readonly FieldInfo Loadout = typeof(PlayerCharacter).GetField("m_playerAbilities", Private);
         private static readonly FieldInfo PushDirection = typeof(BaseCharacter).GetField("m_pushDirection", Private);
         private static readonly MethodInfo ShootFX = typeof(PlayerCharacter).GetMethod("ShootFX", Private);
         private static readonly MethodInfo FireBullet = typeof(PlayerCharacter).GetMethod("FireBullet", Private);
@@ -22,7 +21,7 @@ namespace BetterCombatRuby
 
         internal static bool Supported
         {
-            get { return ShotTag.Supported && Loadout != null && PushDirection != null &&
+            get { return ShotTag.Supported && RubyLoadout.Supported && PushDirection != null &&
                 ShootFX != null && FireBullet != null && RevertHitState != null; }
         }
         internal float RecoveryMultiplier = RecoilSettings.DefaultDashRecoveryMultiplier;
@@ -86,7 +85,7 @@ namespace BetterCombatRuby
                 player.IsTeamAttacking || (player.InAction && !finisher) ||
                 !Alive(tag.Enemy) || PhotonNetwork.otherPlayers.Length != 0) return;
 
-            PlayerCharacter.PlayerAbilities abilities = (PlayerCharacter.PlayerAbilities)Loadout.GetValue(player);
+            PlayerCharacter.PlayerAbilities abilities = RubyLoadout.Read(player);
             if (abilities == null || abilities.RangedCombo == null || abilities.RangedCombo.Length == 0 ||
                 abilities.RangedCombo[0] == null || abilities.RangedCombo[0].PrimaryAttack == null ||
                 abilities.SpecialAttack == null || abilities.SpecialAttack.CoroutineName != "Crescendo") return;

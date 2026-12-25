@@ -1,3 +1,4 @@
+Ruby's first recoil kick gives 0.10s of invincibility by default.
 In solo play, hit an enemy with Ruby's third shot.
 Shoot again within 1.5s to dash and use a free 10% Crescendo.
 Adjust recoil in BetterCombatRuby.ini.

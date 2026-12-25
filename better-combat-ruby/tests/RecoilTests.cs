@@ -27,12 +27,18 @@ internal static partial class RecoilTests
         return (T)FormatterServices.GetUninitializedObject(typeof(T));
     }
 
-    static void Activate(Ruby ruby, string name)
+    static void Activate(Ruby ruby, string name, string id)
     {
         var ability = Bare<AbilityData>();
         ability.CoroutineName = name;
+        ability.ID = id;
         var handler = (BaseCharacter.ActivatedAbilityDelegate)Activation.GetValue(ruby);
         handler(ability, null, ruby);
+    }
+
+    static void Activate(Ruby ruby, string name)
+    {
+        Activate(ruby, name, name);
     }
 
     // Read the actual movement accumulator used by BaseCharacter.Update.
@@ -108,12 +114,117 @@ internal static partial class RecoilTests
         Console.WriteLine("Ruby events, both ranged attacks, scaling, interruptions and detach passed.");
     }
 
+    static void OpeningKick()
+    {
+        Check(RecoilDodge.Supported, "Opening kick support unavailable");
+        Ruby ruby = Bare<Ruby>();
+        var abilities = Bare<PlayerCharacter.PlayerAbilities>();
+        abilities.RangedCombo = new AbilityData[] { Bare<AbilityData>(), Bare<AbilityData>(), Bare<AbilityData>() };
+        abilities.RangedCombo[0].ID = "opening";
+        abilities.RangedCombo[1].ID = "second";
+        abilities.RangedCombo[2].ID = "finisher";
+        typeof(PlayerCharacter).GetField("m_playerAbilities", Fields).SetValue(ruby, abilities);
+        var action = typeof(BaseCharacter).GetField("m_inAction", Fields);
+        var changed = typeof(BaseEntity).GetField("event_OnHitStateChanged", Fields);
+        action.SetValue(ruby, true);
+        var recoil = new Recoil();
+        recoil.Bind(ruby);
+        foreach (float multiplier in new float[] { 1f, 3f })
+        {
+            Activate(ruby, "BasicRanged", "opening");
+            Speed.SetValue(ruby, 0f);
+            ExtraDistance(recoil, ruby, multiplier, .02f);
+            Check(ruby.CanBeDamaged(), "Windup must be vulnerable");
+            Speed.SetValue(ruby, -15f);
+            for (int i = 0; i < 5; ++i)
+            {
+                ExtraDistance(recoil, ruby, multiplier, .02f);
+                Check(!ruby.CanBeDamaged() && ruby.InAction, "Protection during first 100 ms");
+            }
+            ExtraDistance(recoil, ruby, multiplier, .02f);
+            Check(ruby.CanBeDamaged(), "Protection must expire at 100 ms");
+            ExtraDistance(recoil, ruby, multiplier, .02f);
+            Check(ruby.CanBeDamaged() && changed.GetValue(ruby) == null, "No refresh during recoil");
+            Activate(ruby, "BasicRanged", "second");
+            ExtraDistance(recoil, ruby, multiplier, .02f);
+            Check(ruby.CanBeDamaged(), "Second BasicRanged must be vulnerable");
+            Activate(ruby, "FinalRanged", "finisher");
+            ExtraDistance(recoil, ruby, multiplier, .02f);
+            Check(ruby.CanBeDamaged(), "Finisher must be vulnerable");
+        }
+
+        Activate(ruby, "BasicRanged", "opening");
+        ExtraDistance(recoil, ruby, 3f, .02f);
+        Activate(ruby, "DodgeLand");
+        Check(ruby.CanBeDamaged(), "Released before a replacement ability takes over");
+        RecoilDodge.SetHitState(ruby, BaseEntity.HitState.Invincible);
+        Activate(ruby, "BasicRanged", "opening");
+        ExtraDistance(recoil, ruby, 3f, .02f);
+        recoil.Bind(null);
+        Check(!ruby.CanBeDamaged(), "Existing invincibility must survive detach");
+        RecoilDodge.SetHitState(ruby, BaseEntity.HitState.Vulnerable);
+        recoil.Bind(ruby);
+        Activate(ruby, "BasicRanged", "opening");
+        ExtraDistance(recoil, ruby, 3f, .02f);
+        RecoilDodge.SetHitState(ruby, BaseEntity.HitState.Guarded);
+        RecoilDodge.SetHitState(ruby, BaseEntity.HitState.Invincible);
+        ExtraDistance(recoil, ruby, 3f, .2f);
+        Check(!ruby.CanBeDamaged() && changed.GetValue(ruby) == null, "Overlapping game effect owns its hit state");
+        RecoilDodge.SetHitState(ruby, BaseEntity.HitState.Vulnerable);
+
+        Activate(ruby, "BasicRanged", "opening");
+        ExtraDistance(recoil, ruby, 3f, .02f);
+        action.SetValue(ruby, false);
+        ExtraDistance(recoil, ruby, 3f, .02f);
+        Check(ruby.CanBeDamaged(), "Released on interruption");
+        action.SetValue(ruby, true);
+        Activate(ruby, "BasicRanged", "opening");
+        ExtraDistance(recoil, ruby, 3f, .02f);
+        Check(!ruby.CanBeDamaged(), "Fresh combo opens another window");
+        recoil.Bind(Bare<Ruby>());
+        Check(ruby.CanBeDamaged() && changed.GetValue(ruby) == null, "Released on player change");
+        recoil.Bind(ruby);
+        int notifications = 0;
+        BaseEntity.HitStateChangedDelegate listener = delegate(BaseEntity.HitState before, BaseEntity.HitState after)
+        {
+            if (before != after && ruby.CurrentHitState == after) notifications++;
+        };
+        ruby.event_OnHitStateChanged += listener;
+        recoil.Dodge.Seconds = .04f;
+        Activate(ruby, "BasicRanged", "opening");
+        ExtraDistance(recoil, ruby, 3f, .02f);
+        Speed.SetValue(ruby, 0f);
+        ExtraDistance(recoil, ruby, 3f, .02f);
+        Check(!ruby.CanBeDamaged(), "Short window expired early");
+        ExtraDistance(recoil, ruby, 3f, .02f);
+        Check(ruby.CanBeDamaged() && notifications == 2, "Notify once on start and expiry, even when motion ends");
+        ruby.event_OnHitStateChanged -= listener;
+        Speed.SetValue(ruby, -15f);
+        recoil.Dodge.Seconds = 0f;
+        Activate(ruby, "BasicRanged", "opening");
+        Check(ExtraDistance(recoil, ruby, 3f, .02f) < 0 && ruby.CanBeDamaged(), "Disable only protection");
+        recoil.Bind(null);
+        Console.WriteLine("Opening kick, damage eligibility, expiry, interruptions and overlapping protection passed.");
+    }
+
     static void Settings()
     {
         string file = Path.Combine(Path.GetDirectoryName(typeof(RecoilTests).Assembly.Location), "test.ini");
         File.WriteAllText(file, "# Settings\n RecoilMultiplier = 1.75\n");
         Near(RecoilSettings.ReadMultiplier(file), 1.75f, "Custom setting");
         Near(RecoilSettings.ReadDashRecoveryMultiplier(file), .25f, "Dash recovery with an older INI");
+        Near(RecoilSettings.ReadInvincibilitySeconds(file), .1f, "Opening kick with an older INI");
+        File.WriteAllText(file, "RecoilInvincibilitySeconds=0");
+        Near(RecoilSettings.ReadInvincibilitySeconds(file), 0f, "Disable opening protection");
+        File.WriteAllText(file, "RecoilInvincibilitySeconds=0.25");
+        Near(RecoilSettings.ReadInvincibilitySeconds(file), .25f, "Maximum protection");
+        foreach (string invalid in new string[] { "-0.01", "0.26", "NaN", "abc" })
+        {
+            File.WriteAllText(file, "RecoilInvincibilitySeconds=" + invalid);
+            try { RecoilSettings.ReadInvincibilitySeconds(file); }
+            catch (FormatException) { continue; }
+            throw new Exception("Accepted invincibility " + invalid);
+        }
         File.WriteAllText(file, "DashRecoveryMultiplier = 0.5\nRecoilMultiplier=1");
         Near(RecoilSettings.ReadDashRecoveryMultiplier(file), .5f, "Custom dash recovery");
         Near(RecoilSettings.ReadMultiplier(file), 1f, "Independent recoil");
@@ -131,7 +242,7 @@ internal static partial class RecoilTests
             catch (FormatException) { continue; }
             throw new Exception("Accepted " + invalid);
         }
-        Console.WriteLine("Recoil and dash recovery settings passed.");
+        Console.WriteLine("Recoil, opening kick and dash recovery settings passed.");
     }
 
     public static int Main()
@@ -140,6 +251,7 @@ internal static partial class RecoilTests
         {
             Settings();
             Shots();
+            OpeningKick();
             TaggedShots();
             DashMovement();
             UltimateDamage();

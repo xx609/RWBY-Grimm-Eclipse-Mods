@@ -6,7 +6,7 @@ using System.Runtime.CompilerServices;
 using UnityEngine;
 
 [assembly: AssemblyTitle("Better Combat Ruby")]
-[assembly: AssemblyVersion("0.2.1.0")]
+[assembly: AssemblyVersion("0.3.0.0")]
 [assembly: InternalsVisibleTo("RecoilTests")]
 
 // GVK discovers the global class with the same name as the plugin DLL.
@@ -33,6 +33,19 @@ public static class BetterCombatRubyPlugin
 
 namespace BetterCombatRuby
 {
+    internal static class RubyLoadout
+    {
+        private static readonly FieldInfo Abilities = typeof(PlayerCharacter).GetField(
+            "m_playerAbilities", BindingFlags.Instance | BindingFlags.NonPublic);
+
+        internal static bool Supported { get { return Abilities != null; } }
+
+        internal static PlayerCharacter.PlayerAbilities Read(Ruby ruby)
+        {
+            return (PlayerCharacter.PlayerAbilities)Abilities.GetValue(ruby);
+        }
+    }
+
     public sealed class Driver : MonoBehaviour
     {
         private readonly Recoil recoil = new Recoil();
@@ -60,7 +73,10 @@ namespace BetterCombatRuby
 
         private void LateUpdate()
         {
-            dash.Bind(LocalRuby());
+            Ruby ruby = LocalRuby();
+            dash.Bind(ruby);
+            // Losing control can also suspend physics ticks.
+            if (ruby == null || dash.Moving) recoil.Bind(null);
             dash.Tick();
         }
 
@@ -95,8 +111,22 @@ namespace BetterCombatRuby
             {
                 Debug.LogWarning("[Better Combat Ruby] Using default recoil. " + error.Message);
             }
+            if (RecoilDodge.Supported)
+            {
+                try { recoil.Dodge.Seconds = RecoilSettings.ReadInvincibilitySeconds(path); }
+                catch (Exception error)
+                {
+                    Debug.LogWarning("[Better Combat Ruby] Using default recoil protection. " + error.Message);
+                }
+            }
+            else
+            {
+                recoil.Dodge.Seconds = 0f;
+                Debug.LogWarning("[Better Combat Ruby] Opening shot protection unavailable on this game build.");
+            }
             Debug.Log("[Better Combat Ruby] Shoot recoil multiplier " + multiplier + " from " + path);
-            if (multiplier == 1f) yield break;
+            Debug.Log("[Better Combat Ruby] Opening shot protection " + recoil.Dodge.Seconds + " seconds.");
+            if (multiplier == 1f && recoil.Dodge.Seconds == 0f) yield break;
 
             // Resume after BaseCharacter.FixedUpdate has smoothed this tick's
             // push, before BaseCharacter.Update submits movement for collision.
@@ -105,9 +135,9 @@ namespace BetterCombatRuby
             while (true)
             {
                 yield return wait;
-                Ruby ruby = LocalRuby();
+                Ruby ruby = dash.Moving ? null : LocalRuby();
                 recoil.Bind(ruby);
-                if (!recoil.Shooting || dash.Moving) continue;
+                if (!recoil.Shooting) continue;
                 bool moved = recoil.Apply(ruby.transform.forward, multiplier, Time.fixedDeltaTime);
                 if (moved && !loggedPush)
                 {
@@ -133,6 +163,7 @@ namespace BetterCombatRuby
         private static readonly FieldInfo SmoothSpeed = typeof(BaseCharacter).GetField(
             "m_smoothPushSpeed", BindingFlags.Instance | BindingFlags.NonPublic);
         private Ruby player;
+        internal readonly RecoilDodge Dodge = new RecoilDodge();
         internal bool Shooting { get; private set; }
 
         internal static bool Supported
@@ -144,6 +175,7 @@ namespace BetterCombatRuby
         {
             if (ReferenceEquals(player, current)) return;
             if (!ReferenceEquals(player, null)) player.event_OnAbilityActivated -= OnAbility;
+            Dodge.Reset();
             player = current;
             Shooting = false;
             if (!ReferenceEquals(player, null)) player.event_OnAbilityActivated += OnAbility;
@@ -151,22 +183,27 @@ namespace BetterCombatRuby
 
         private void OnAbility(AbilityData ability, BaseEntity target, BaseEntity caster)
         {
+            // The game raises this before the next ability sets its own hit state.
+            Dodge.Reset();
             // Some melee attacks also play ShootFX. Only the two ranged
             // coroutines belong to Shoot, regardless of its input binding.
             Shooting = ReferenceEquals(caster, player) && !ReferenceEquals(ability, null) &&
                 (ability.CoroutineName == "BasicRanged" || ability.CoroutineName == "FinalRanged");
+            if (Shooting && ability.CoroutineName == "BasicRanged") Dodge.Arm(player, ability);
         }
 
         internal bool Apply(Vector3 forward, float multiplier, float step)
         {
-            if (!Shooting || multiplier == 1f) return false;
+            if (!Shooting) return false;
             if (!player.InAction || player.IsHit || !player.IsAlive || player.IsTeamAttacking)
             {
                 Shooting = false;
+                Dodge.Reset();
                 return false;
             }
             float speed = (float)SmoothSpeed.GetValue(player);
-            if (speed >= 0f) return false;
+            Dodge.Tick(player, speed, step);
+            if (speed >= 0f || multiplier == 1f) return false;
 
             // The game has already queued the original push. Add only the
             // horizontal difference so air shots retain their normal lift.

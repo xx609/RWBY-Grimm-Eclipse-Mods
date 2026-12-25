@@ -8,6 +8,7 @@ namespace BetterCombatRuby
     public static class RecoilSettings
     {
         public const float DefaultMultiplier = 1.5f;
+        public const float DefaultInvincibilitySeconds = .10f;
         public const float DefaultDashRecoveryMultiplier = .25f;
 
         public static float ReadMultiplier(string path)
@@ -21,6 +22,12 @@ namespace BetterCombatRuby
             if (!File.Exists(path)) return DefaultDashRecoveryMultiplier;
             // Existing installations may have only RecoilMultiplier.
             return ReadFactor(path, "DashRecoveryMultiplier", 0f, 1f, DefaultDashRecoveryMultiplier);
+        }
+
+        public static float ReadInvincibilitySeconds(string path)
+        {
+            if (!File.Exists(path)) return DefaultInvincibilitySeconds;
+            return ReadFactor(path, "RecoilInvincibilitySeconds", 0f, .25f, DefaultInvincibilitySeconds);
         }
 
         private static float ReadFactor(string path, string key, float min, float max, float? missing)
